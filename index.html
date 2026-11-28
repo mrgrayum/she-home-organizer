@@ -207,6 +207,13 @@ body.display-mode .broutine{background:rgba(255,253,247,.75);border:1px solid rg
 .sh-cup{position:absolute; bottom:26px; width:26%; height:104px; background:linear-gradient(180deg,#e0996f,#b85c38); border-radius:14px 14px 20px 20px; box-shadow:inset 0 -12px 0 rgba(0,0,0,.12), inset 0 8px 0 rgba(255,255,255,.25); transition:left .38s ease, transform .3s ease; cursor:pointer; z-index:2;}
 .sh-cup.up{transform:translateY(-52px);}
 .sh-ball{position:absolute; bottom:30px; width:26%; text-align:center; font-size:2.1rem; z-index:1; transition:left .38s ease;}
+.gb-grid{display:grid; grid-template-columns:repeat(10,1fr); gap:5px; max-width:620px; margin:0 auto;}
+.gb-box{aspect-ratio:1; border-radius:9px; border:1px solid rgba(80,58,38,.25); background:linear-gradient(180deg,#fdf6e9,#f7e8d2); font-size:clamp(13px,2.4vw,24px); cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; line-height:1; -webkit-user-select:none; user-select:none;}
+.gb-box:disabled{cursor:default; opacity:1;}
+.gb-box.gb-empty{background:#e9e2d2; opacity:.45;}
+.gb-box.gb-win{background:#ffe9a8; border-color:#dfa400; box-shadow:inset 0 0 0 3px #dfa400; animation:gbpulse 0.9s ease-in-out infinite alternate;}
+@keyframes gbpulse{from{transform:scale(1)}to{transform:scale(1.13)}}
+.gb-code{display:inline-block; font-size:1.45rem; font-weight:800; letter-spacing:.03em; background:#fff3c4; border:1px solid #dfa400; padding:.08rem .65rem; border-radius:9px; color:#503a26;}
 /* No double-tap zoom delay/gesture at the root; scrolling still pans. */
 html,body{touch-action:manipulation}
 .box-chips{display:flex; gap:.4rem; flex-wrap:wrap; margin:.5rem 0 .6rem;}
@@ -1316,7 +1323,40 @@ function gameShell(host,api){
   place(); startRound();
   return ()=>{ dead=true; timers.forEach(clearTimeout); };
 }
-const GAMES=[{id:"breakout",title:"🧱 Breakout",start:gameBreakout},{id:"startap",title:"⭐ Star Tap",start:gameStarTap},{id:"hangman",title:"🔤 Hangman",start:gameHangman},{id:"memory",title:"🧠 Memory Match",start:gameMemory},{id:"shell",title:"👀 Shell Game",start:gameShell}];
+function gameGiftHunt(host,api){
+  const CODE="Gupta";
+  const win=Math.floor(Math.random()*100);
+  let dead=false, over=false, timers=[];
+  function later(fn,ms){ timers.push(setTimeout(()=>{ if(!dead) fn(); },ms)); }
+  host.innerHTML='<div class="game-status">A gift card is hiding behind one of these boxes!</div>'
+    +'<p style="text-align:center;margin:.1rem 0 .55rem">Choose a box for a chance at a gift card. You get <b>one</b> pick!</p>'
+    +'<div class="gb-grid" id="gb-grid"></div>'
+    +'<div class="game-status" id="gb-msg" style="min-height:1.7em;margin-top:.55rem"></div>';
+  const grid=host.querySelector("#gb-grid"), msg=host.querySelector("#gb-msg");
+  const boxes=[];
+  for(let i=0;i<100;i++){
+    const b=document.createElement("button");
+    b.type="button"; b.className="gb-box"; b.textContent="🎁";
+    b.addEventListener("click",()=>pick(i));
+    grid.appendChild(b); boxes.push(b);
+  }
+  function pick(i){
+    if(dead||over) return; over=true;
+    boxes.forEach(b=>{ b.disabled=true; });
+    boxes[win].textContent="⭐"; boxes[win].classList.add("gb-win");
+    if(i===win){
+      gameTone(1175,0.15); later(()=>gameTone(1568,0.3),150);
+      msg.innerHTML='🎉 <b>You found the gift card!</b> Bring this code word to a parent: <span class="gb-code">'+CODE+'</span><br><span class="progress-note">Show them this screen — then tap ✕ up top to close.</span>';
+    } else {
+      boxes[i].classList.add("gb-empty"); boxes[i].textContent="";
+      gameTone(233,0.2,"sawtooth");
+      msg.textContent="Empty! The gift card was hiding in the ⭐ box — nice try!";
+      later(()=>api.finish("So close! The gift card was hiding in the ⭐ box."), 4000);
+    }
+  }
+  return ()=>{ dead=true; timers.forEach(clearTimeout); };
+}
+const GAMES=[{id:"breakout",title:"🧱 Breakout",start:gameBreakout},{id:"startap",title:"⭐ Star Tap",start:gameStarTap},{id:"hangman",title:"🔤 Hangman",start:gameHangman},{id:"memory",title:"🧠 Memory Match",start:gameMemory},{id:"shell",title:"👀 Shell Game",start:gameShell},{id:"gifthunt",title:"🎁 Gift Card Hunt",start:gameGiftHunt}];
 
 /* ---------------- ANYTIME BOX ---------------- */
 function boxCatalog(){ return cards.filter(c=>c.category==="anytime"&&c.active!==false); }
