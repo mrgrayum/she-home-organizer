@@ -926,6 +926,8 @@ function renderCardBox(){
 window.editCard=id=>{
   const c=cards.find(x=>x.id===id)||{title:"",category:currentCat==="all"?"todo":currentCat,room:"",minutes:15,cadence:"once",notes:"",day:null,dueDate:"",monthWeek:null,active:true};
   window._rotSel=(c.rotate||[]).slice(); window._rotCard=c.id?c:null; window._whoSel=(c.whoAll&&c.whoAll.length)?c.whoAll.slice():(c.who?[c.who]:[]);
+  if(c.groupId){ const sib=cards.filter(x=>x.groupId===c.groupId&&x.who).map(x=>x.who); if(sib.length) window._whoSel=sib; }
+  { const _fo=fam().map(m=>m.id); window._whoSel.sort((a,b)=>_fo.indexOf(a)-_fo.indexOf(b)); }
   if(c.id&&c.category==="todo") return editTodo(id);
   openModal('<h2>'+(c.id?"Edit card":"New card")+'</h2>'
     +'<label>Title</label><input id="f-title" value="'+esc(c.title)+'" placeholder="e.g. Wipe the microwave">'
@@ -965,7 +967,7 @@ window.saveCardForm=async id=>{
   const _rotOn=!!($("f-rotate")&&$("f-rotate").checked)&&(_cat==="basicweek"||_cat==="monthly"||_cat==="zones"||_cat==="daily");
   const _wsel=($("f-who")?(window._whoSel||[]):[]).filter(id=>memberById(id));
   const _who=(_rotOn||_cat==="anytime"||_wsel.length!==1)?null:_wsel[0];
-  const _whoAll=(_rotOn||_cat==="anytime"||_wsel.length<2)?null:_wsel.slice();
+  const _multi=!_rotOn&&_cat!=="anytime"&&_wsel.length>=2;
   if(_rotOn&&(window._rotSel||[]).length<2){ toast("Pick at least two people for the rotation."); return; }
   window._preset=null;
   const card=Object.assign({refileUntil:null,refileDone:null,doneEver:false},
@@ -973,9 +975,28 @@ window.saveCardForm=async id=>{
     { id:id||undefined,
     title:title, category:_cat, room:$("f-room").value.trim(),
     minutes:+$("f-min").value||0, cadence:cadence, day:day,
-    dueDate:dueDate, monthWeek:monthWeek, notes:$("f-notes").value.trim(), game:!!(($("f-game")&&$("f-game").checked)), who:_who, whoAll:_whoAll, rotate:_rotOn?(window._rotSel||[]).slice():null, rotateStart:_rotOn?((_existing&&_existing.rotateStart&&JSON.stringify(_existing.rotate||[])===JSON.stringify(window._rotSel||[]))?_existing.rotateStart:todayStr()):null, active:true });
+    dueDate:dueDate, monthWeek:monthWeek, notes:$("f-notes").value.trim(), game:!!(($("f-game")&&$("f-game").checked)), who:_multi?null:_who, whoAll:null, groupId:null, rotate:_rotOn?(window._rotSel||[]).slice():null, rotateStart:_rotOn?((_existing&&_existing.rotateStart&&JSON.stringify(_existing.rotate||[])===JSON.stringify(window._rotSel||[]))?_existing.rotateStart:todayStr()):null, active:true });
   closeModal();
-  await saveCard(card).catch(e=>toast("Couldn't save — check connection."));
+  try{
+    if(_multi){
+      const gid=(_existing&&_existing.groupId)||("g"+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36));
+      const pool=_existing?cards.filter(x=>x.groupId===gid||x.id===_existing.id):[];
+      const unmatched=pool.slice();
+      for(const mid of _wsel){
+        let cp=unmatched.find(x=>x.who===mid);
+        if(cp) unmatched.splice(unmatched.indexOf(cp),1);
+        else if(unmatched.length) cp=unmatched.shift();
+        await saveCard(Object.assign({},card,{id:cp?cp.id:undefined, who:mid, groupId:gid}));
+      }
+      for(const left of unmatched){ await col("cards").doc(left.id).delete().catch(()=>{}); }
+    } else {
+      await saveCard(card);
+      if(_existing&&_existing.groupId){
+        const sibs=cards.filter(x=>x.groupId===_existing.groupId&&x.id!==_existing.id);
+        for(const s of sibs){ await col("cards").doc(s.id).delete().catch(()=>{}); }
+      }
+    }
+  }catch(e){ toast("Couldn't save — check connection."); }
   toast("Card filed. 🗂️");
 };
 
@@ -1422,7 +1443,7 @@ function renderWhoList(){
   const el=$("f-who"); if(!el) return;
   const sel=window._whoSel||[];
   el.innerHTML=fam().map(m=>'<label class="disp-member"><input type="checkbox" data-whomem="'+m.id+'"'+(sel.indexOf(m.id)>=0?" checked":"")+' onchange="whoPick(this)" style="width:22px;height:22px;flex:none"> '+esc(m.name)+'</label>').join("")
-    +'<div class="progress-note" style="margin:.2rem 0 0 .1rem">'+(sel.length?("Belongs to: "+sel.map(id=>{ const m=memberById(id); return m?m.name:"?"; }).join(" + ")):"Everyone — tick names to give this card to specific people")+'</div>';
+    +'<div class="progress-note" style="margin:.2rem 0 0 .1rem">'+(sel.length?("Belongs to: "+sel.map(id=>{ const m=memberById(id); return m?m.name:"?"; }).join(" + ")+(sel.length>=2?" — each gets their own copy to check off":"")):"Everyone — tick names to give this card to specific people")+'</div>';
 }
 window.whoPick=el=>{
   const id=el.getAttribute("data-whomem");
