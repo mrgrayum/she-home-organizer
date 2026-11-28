@@ -145,6 +145,8 @@ body.display-mode .taskrow{padding:.8rem .6rem;gap:.6rem}
 body.display-mode .taskrow .tt b{font-size:1.25rem}
 body.display-mode .taskrow .minutes{font-size:1.05rem}
 body.display-mode .check{width:54px;height:54px;flex-basis:54px}
+body.display-mode .drow .tt{cursor:pointer}
+.peek-arrow{flex:none;align-self:center;color:var(--ink-soft);font-size:1.5rem;line-height:1;padding-left:.15rem}
 body.display-mode .broute-head{font-size:1.12rem;padding:.55rem .3rem}
 .dstars{margin-left:auto;font-weight:700;font-size:1.15rem;white-space:nowrap}
 .dstar-fly{position:fixed;z-index:300;font-size:46px;pointer-events:none;transform:translate(-50%,-50%);filter:drop-shadow(0 3px 6px rgba(0,0,0,.25))}
@@ -1541,11 +1543,20 @@ function memberRemaining(mid){
   Object.keys(routines).forEach(rid=>{ const r=routines[rid]; if(r&&r.who===mid&&routineDue(r)){ const ch=((dayDoc&&dayDoc.routines)||{})[rid]||[]; n+=r.items.filter(it=>!ch.includes(it.id)).length; } });
   return n;
 }
+window.cardPeek=id=>{
+  const c=cards.find(x=>x.id===id); if(!c) return;
+  const who=effWho(c), m=who?memberById(who):null, rn=rotNote(c);
+  let extra="";
+  if(rn) extra='<div class="progress-note" style="font-size:1.05rem;margin-top:.3rem">'+esc(rn)+'</div>';
+  else if(m) extra='<div class="progress-note" style="font-size:1.05rem;margin-top:.3rem">For: '+esc(m.name)+'</div>';
+  const notes=c.notes?'<p style="font-size:1.18rem;line-height:1.55;white-space:pre-wrap;margin:.8rem 0 .4rem">'+esc(c.notes)+'</p>':'<p class="progress-note" style="font-size:1.05rem;margin:.8rem 0 .4rem">No notes on this card.</p>';
+  openModal('<h2 style="font-size:1.65rem;line-height:1.25;margin-bottom:.25rem">'+esc(c.title)+'</h2><div class="progress-note" style="font-size:1.05rem">'+esc(cardMeta(c))+'</div>'+extra+notes+'<div class="btnrow"><button class="btn" style="font-size:1.15rem;padding:.85rem 1.6rem" onclick="closeModal()">Got it</button></div>');
+};
 function displayRow(c){
   return '<div class="taskrow drow">'
     +'<button class="check" onclick="doDone(\''+c.id+'\')"></button>'
-    +'<div class="tt"><b>'+esc(c.title)+'</b>'+(c.room?'<div class="progress-note">'+esc(c.room)+'</div>':"")+(rotNote(c)?'<div class="progress-note">'+esc(rotNote(c))+'</div>':"")+'</div>'
-    +'<span class="minutes">'+(c.minutes?c.minutes+"m":"")+'</span></div>';
+    +'<div class="tt" onclick="cardPeek(\''+c.id+'\')"><b>'+esc(c.title)+'</b>'+(c.room?'<div class="progress-note">'+esc(c.room)+'</div>':"")+(rotNote(c)?'<div class="progress-note">'+esc(rotNote(c))+'</div>':"")+'</div>'
+    +'<span class="minutes">'+(c.minutes?c.minutes+"m":"")+'</span><span class="peek-arrow">\u203A</span></div>';
 }
 function celebSound(){
   const kind=displaySound(); if(kind==="off") return;
