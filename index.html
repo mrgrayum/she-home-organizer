@@ -180,6 +180,17 @@ body.display-mode .broutine{background:rgba(255,253,247,.75);border:1px solid rg
 /* Reward games */
 #game-overlay{position:fixed; inset:0; z-index:400; background:rgba(59,42,28,.55); display:none; align-items:center; justify-content:center; padding:1rem;}
 #game-overlay.show{display:flex}
+/* ===== Idle screen (display mode only) ===== */
+#idle-overlay{position:fixed; inset:0; z-index:90; display:none; background:#241407 url('wood.jpg') center/cover no-repeat; cursor:pointer;}
+#idle-overlay.on{display:block;}
+#idle-overlay .idle-shade{position:absolute; inset:0; background:radial-gradient(ellipse at center, rgba(24,12,4,.16) 0%, rgba(24,12,4,.55) 100%); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:2rem;}
+.idle-clock{font-family:Georgia,'Times New Roman',serif; font-size:clamp(6.5rem,21vw,16rem); font-weight:700; color:#fff7e8; line-height:1; text-shadow:0 4px 30px rgba(0,0,0,.6);}
+.idle-clock .ampm{font-size:.26em; font-weight:400; opacity:.85; margin-left:.18em;}
+.idle-date{font-family:Georgia,'Times New Roman',serif; font-size:clamp(1.7rem,4.2vw,2.9rem); color:#ffeecf; margin-top:1rem; text-shadow:0 2px 14px rgba(0,0,0,.6);}
+.idle-wx{display:none; align-items:center; gap:.9rem; margin-top:1.7rem; color:#fff7e8; font-size:clamp(1.9rem,4.6vw,3.2rem); font-weight:700; text-shadow:0 2px 14px rgba(0,0,0,.6);}
+.idle-wx.on{display:flex;}
+.idle-wx .wx-meta{display:flex; flex-direction:column; font-size:.5em; font-weight:400; line-height:1.3; color:#ffe9c4; text-align:left;}
+.idle-hint{position:absolute; bottom:2rem; left:0; right:0; text-align:center; color:rgba(255,240,214,.78); font-size:1.05rem; text-shadow:0 1px 8px rgba(0,0,0,.5);}
 .game-card{background:linear-gradient(180deg,#fffaf1,#fdf3e3); border-radius:22px; max-width:680px; width:100%; max-height:94dvh; overflow:auto; padding:1.1rem 1.2rem 1.3rem; box-shadow:0 18px 50px rgba(59,42,28,.35); color:var(--ink,#3b2a1c);}
 .game-invite{text-align:center; padding:1rem .5rem;}
 .game-big{font-size:3.4rem; line-height:1;}
@@ -419,6 +430,7 @@ html,body{touch-action:manipulation}
 <button id="display-gear" class="display-gear" onclick="displayExit()" title="Parent access">⚙️</button>
 <div class="modal-bg" id="modal-bg"><div class="modal" id="modal"></div></div>
 <div id="game-overlay"></div>
+<div id="idle-overlay"><div class="idle-shade"><div class="idle-clock" id="idle-clock"></div><div class="idle-date" id="idle-date"></div><div class="idle-wx" id="idle-wx"></div><div class="idle-hint">Tap anywhere to see today's board</div></div></div>
 <div class="toast" id="toast"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -1756,7 +1768,30 @@ const WX_URL="https://api.open-meteo.com/v1/forecast?latitude=42.246&longitude=-
 function wxInfo(code){ if(code===0) return ["\u2600\uFE0F","Clear"]; if(code===1) return ["\uD83C\uDF24\uFE0F","Mostly clear"]; if(code===2) return ["\u26C5","Partly cloudy"]; if(code===3) return ["\u2601\uFE0F","Cloudy"]; if(code===45||code===48) return ["\uD83C\uDF2B\uFE0F","Fog"]; if(code===51||code===53||code===55||code===56||code===57) return ["\uD83C\uDF26\uFE0F","Drizzle"]; if(code===61||code===63||code===65||code===66||code===67) return ["\uD83C\uDF27\uFE0F","Rain"]; if(code===71||code===73||code===75||code===77||code===85||code===86) return ["\u2744\uFE0F","Snow"]; if(code===80||code===81||code===82) return ["\uD83C\uDF26\uFE0F","Showers"]; if(code>=95) return ["\u26C8\uFE0F","Thunderstorms"]; return ["\uD83C\uDF21\uFE0F",""]; }
 function wxRainHint(probs, hour, code){ if([61,63,65,66,67,80,81,82,95,96,99].includes(code)||!Array.isArray(probs)) return ""; let best=0, fh=-1; for(let h=hour+1;h<probs.length;h++){ const p=probs[h]||0; if(p>best) best=p; if(fh<0&&p>=50) fh=h; } if(fh<0) return ""; return "\u2602 Rain "+(fh<12?"this morning":(fh<17?"this afternoon":"this evening"))+" \u00B7 "+best+"%"; }
 async function loadWeather(){ if(!isDisplayMode()) return; const el=$("disp-weather"); if(!el) return; try{ const r=await fetch(WX_URL); if(!r.ok) return; const j=await r.json(); const cur=j.current||{}; if(typeof cur.temperature_2m!=="number") return; const info=wxInfo(cur.weather_code); const d=j.daily||{}; const hi=Math.round((d.temperature_2m_max||[0])[0]); const lo=Math.round((d.temperature_2m_min||[0])[0]); const hint=wxRainHint((j.hourly||{}).precipitation_probability||[], new Date().getHours(), cur.weather_code); el.innerHTML='<span class="wx-icon">'+info[0]+'</span><span class="wx-temp">'+Math.round(cur.temperature_2m)+'&deg;</span><span class="wx-meta"><span>'+info[1]+'</span><span>H '+hi+'&deg; \u00B7 L '+lo+'&deg;</span>'+(hint?'<span class="wx-hint">'+hint+'</span>':"")+'</span>'; el.classList.add("on"); }catch(e){ /* weather is a bonus; date alone is fine */ } }
-function applyDisplayMode(){ if(isDisplayMode()){ document.body.classList.add("display-mode"); const g=$("display-gear"), tb=document.querySelector(".topbar"); if(g&&tb) tb.appendChild(g); goView("board"); } }
+function applyDisplayMode(){ if(isDisplayMode()){ document.body.classList.add("display-mode"); const g=$("display-gear"), tb=document.querySelector(".topbar"); if(g&&tb) tb.appendChild(g); goView("board"); idleArm(); } }
+/* ===== Idle screen: after a stretch with no touches, the panel rests on the wood
+   backdrop with a big clock and the same weather as the header. Any tap returns
+   to the board. Purely visual: the board keeps syncing underneath, and the Pi's
+   own screen on/off schedule is untouched. Delay is 5 minutes; a ?idle=SECONDS
+   URL parameter (15s or more) overrides it, which is how it gets tested. ===== */
+function idleDelayMs(){ let s=parseInt(new URLSearchParams(location.search).get("idle")||"",10); if(!(s>=15)) s=300; return s*1000; }
+let idleTimer=null, idleInt=null, idleOn=false;
+function idleBusy(){ const g=gameOverlayEl(); if(g&&g.classList.contains("show")) return true; const m=$("modal-bg"); return !!(m&&m.classList.contains("open")); }
+function idleTick(){
+  if(!isDisplayMode()){ idleHide(); return; }
+  const d=new Date(); let h=d.getHours(); const ap=h>=12?"PM":"AM"; h=h%12; if(h===0) h=12;
+  const ck=$("idle-clock"); if(ck) ck.innerHTML=h+":"+String(d.getMinutes()).padStart(2,"0")+'<span class="ampm">'+ap+"</span>";
+  const dt=$("idle-date"); if(dt) dt.textContent=d.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"});
+  const srcEl=$("disp-weather"), wx=$("idle-wx");
+  if(wx){ if(srcEl&&srcEl.classList.contains("on")){ const ic=srcEl.querySelector(".wx-icon"), tp=srcEl.querySelector(".wx-temp"), mt=srcEl.querySelector(".wx-meta");
+    wx.innerHTML=(ic?'<span class="wx-icon">'+ic.textContent+"</span>":"")+(tp?'<span class="wx-temp">'+tp.textContent+"</span>":"")+(mt?'<span class="wx-meta">'+mt.innerHTML+"</span>":"");
+    wx.classList.add("on"); } else wx.classList.remove("on"); }
+}
+function idleShow(){ if(!isDisplayMode()||idleOn) return; if(idleBusy()){ idleArm(30000); return; } idleOn=true; const o=$("idle-overlay"); if(o) o.classList.add("on"); idleTick(); clearInterval(idleInt); idleInt=setInterval(idleTick,10000); }
+function idleHide(){ if(!idleOn) return; idleOn=false; const o=$("idle-overlay"); if(o) o.classList.remove("on"); clearInterval(idleInt); idleInt=null; }
+function idleArm(ms){ clearTimeout(idleTimer); idleTimer=setTimeout(idleShow, ms||idleDelayMs()); }
+function idleActivity(){ if(!isDisplayMode()) return; if(idleOn) idleHide(); idleArm(); }
+["pointerdown","keydown","wheel","touchstart"].forEach(ev=>window.addEventListener(ev, idleActivity, {passive:true, capture:true}));
 
 function renderBoard(){
   const el=$("board-cols"); if(!el) return;
