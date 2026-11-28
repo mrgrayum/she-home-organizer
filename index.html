@@ -561,6 +561,13 @@ async function markDone(id){ if(!writeGate()) return;
   const c=cards.find(c=>c.id===id);
   if(c && c.cadence==="once") await col("cards").doc(id).set({doneEver:true},{merge:true});
   if(c && c.refileUntil && c.refileUntil<=t) await col("cards").doc(id).set({refileDone:t},{merge:true});
+  if(c && c.fromBox && !c.boxReturned){
+    try{
+      const ref=await col("cards").add({title:c.title,category:"anytime",room:c.room||"",minutes:c.minutes||0,cadence:"never",day:null,dueDate:"",monthWeek:null,notes:c.notes||"",game:!!c.game,who:null,active:true,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+      await col("cards").doc(id).set({boxReturned:true,boxReturnId:ref.id},{merge:true});
+      c.boxReturned=true; c.boxReturnId=ref.id;
+    }catch(e){}
+  }
   toast("Done! Nice work. 🎉");
 }
 async function refileCard(id, when){ if(!writeGate()) return;
@@ -1335,7 +1342,7 @@ async function sweepBoxClaims(){
   for(const c of stale){
     const dd=await histDayDoc(c.claimDate).catch(()=>null);
     const wasDone=!!(dd&&dd.done&&dd.done[c.id]);
-    if(!wasDone){
+    if(!wasDone||!c.boxReturned){
       await saveCard({title:c.title,category:"anytime",room:c.room||"",minutes:c.minutes||0,cadence:"never",day:null,dueDate:"",monthWeek:null,notes:c.notes||"",game:!!c.game,who:null,active:true});
     }
     await col("cards").doc(c.id).delete().catch(()=>{});
@@ -1764,6 +1771,7 @@ window.undoDone=async id=>{
     const c=cards.find(c=>c.id===id);
     if(c&&c.cadence==="once") await col("cards").doc(id).set({doneEver:false},{merge:true});
     if(c&&c.refileDone) await col("cards").doc(id).set({refileDone:null},{merge:true});
+    if(c&&c.fromBox&&c.boxReturned&&c.boxReturnId){ await col("cards").doc(c.boxReturnId).delete().catch(()=>{}); await col("cards").doc(id).set({boxReturned:false,boxReturnId:null},{merge:true}); }
     toast("Put back on the list.");
   }catch(e){
     if(dayDoc&&dayDoc.done) dayDoc.done=Object.assign({},dayDoc.done,{[id]:true});
