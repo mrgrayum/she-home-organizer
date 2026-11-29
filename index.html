@@ -1830,7 +1830,7 @@ function renderWeek(){
   const wkStart=weekStartDs(todayStr());
   $("week-list").innerHTML=DAY_KEYS.map(k=>{
     const dsK=addDaysStr(wkStart, DAY_KEYS.indexOf(k));
-    const dayCards=cards.filter(c=>c.active&&(c.day===k||c.cadence==="daily")&&c.category!=="monthly"&&c.category!=="zones"&&!isDoneToday(c)&&cardVisible(c,dsK));
+    const dayCards=cards.filter(c=>c.active&&(c.day===k||c.cadence==="daily")&&c.category!=="monthly"&&c.category!=="zones"&&(dsK!==todayStr()||!isDoneToday(c))&&cardVisible(c,dsK));
     return '<div class="card weekday-card"><div class="row-between"><h3 style="margin:0">'+DAY_NAMES[k]+'</h3>'
       +'<button class="btn sage small" onclick="addCardForDay(\''+k+'\')">＋</button></div>'
       +(dayCards.length? dayCards.map(c=>'<div class="taskrow"><div class="tt"><b>'+esc(c.title)+'</b>'+whoTags(c,dsK)+'<div class="progress-note">'+esc(cardMeta(c))+'</div></div>'
