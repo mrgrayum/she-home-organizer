@@ -1337,7 +1337,7 @@ function gameShell(host,api){
   return ()=>{ dead=true; timers.forEach(clearTimeout); };
 }
 function gameGiftHunt(host,api){
-  const CODE="Gupta";
+  const CODE="Snickle";
   const win=Math.floor(Math.random()*100);
   let dead=false, over=false, timers=[];
   function later(fn,ms){ timers.push(setTimeout(()=>{ if(!dead) fn(); },ms)); }
