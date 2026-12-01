@@ -249,6 +249,8 @@ body.display-mode .broutine{background:rgba(255,253,247,.75);border:1px solid rg
 .tw-row.moving{background:#fff3b0; border-color:#f5b800; box-shadow:0 0 10px 3px rgba(245,184,0,.75);}
 .tw-row.stopped{background:#e05a4e; border-color:#b03a2e;}
 
+
+.bs-canvas{width:100%; max-width:640px; display:block; margin:0 auto; background:linear-gradient(180deg,#e8f3fb,#fdfefe); border:1px solid rgba(80,58,38,.25); border-radius:12px; touch-action:none;}
 .lr-canvas{width:100%; max-width:640px; display:block; margin:0 auto; background:linear-gradient(180deg,#e8f3fb,#fdfefe); border:1px solid rgba(80,58,38,.25); border-radius:12px; touch-action:none;}
 .lr-tools{display:flex; flex-wrap:wrap; gap:.4rem; justify-content:center; margin:.55rem 0 .1rem;}
 .lr-tools .btn.on{outline:3px solid #dfa400; outline-offset:1px;}
@@ -1740,7 +1742,201 @@ function gameLineRider(host,api){
   },250); ints.push(cd);
   return ()=>{ dead=true; timers.forEach(clearTimeout); ints.forEach(clearInterval); };
 }
-const GAMES=[{id:"breakout",title:"🧱 Breakout",start:gameBreakout},{id:"startap",title:"⭐ Star Tap",start:gameStarTap},{id:"hangman",title:"🔤 Hangman",start:gameHangman},{id:"memory",title:"🧠 Memory Match",start:gameMemory},{id:"shell",title:"👀 Shell Game",start:gameShell},{id:"gifthunt",title:"🎁 Gift Card Hunt",start:gameGiftHunt},{id:"catchstars",title:"⭐ Catch the Stars",start:gameCatchStars},{id:"reaction",title:"🚀 Reaction Rocket",start:gameReaction},{id:"simon",title:"🎵 Simon Echo",start:gameSimon},{id:"quickcount",title:"🔢 Quick Count",start:gameQuickCount},{id:"rps",title:"✊ Rock Paper Scissors",start:gameRPS},{id:"tower",title:"🗼 LED Tower",start:gameTower},{id:"linerider",title:"🛷 Line Rider",start:gameLineRider}];
+
+function gameBlockStacker(host,api){
+  host.innerHTML='<div class="game-status" id="bs-status"></div>'
+    +'<canvas id="bs-cv" width="640" height="520" class="bs-canvas"></canvas>'
+    +'<p class="progress-note" style="text-align:center" id="bs-hint"></p>';
+  const cv=host.querySelector("#bs-cv"), ctx=cv.getContext("2d"), status=host.querySelector("#bs-status"), hint=host.querySelector("#bs-hint");
+  let dead=false, timers=[], ints=[];
+  function later(fn,ms){ timers.push(setTimeout(()=>{ if(!dead) fn(); },ms)); }
+  const W=640, GROUND=500, BOARD_TOP=466, BOARD_W=156, BOARD_H=13;
+  const TYPES=[{w:120,h:20,c:"#c96f4a"},{w:58,h:34,c:"#5b8c5a"},{w:42,h:50,c:"#4a6fa5"}];
+  let board={cx:320,vx:0,prevVx:0,accel:0}, target=320;
+  let stacked=[], falling=null, phase="tele", phaseT=0.9, tryN=1, caught=0, dropIdx=0, seq=[], teleCx=320, holdT=0, shedCd=0, bestPeak=0, overMsg="";
+  function newSeq(){
+    seq=[0];
+    for(let i=1;i<12;i++){ const r=Math.random(); seq.push(r<0.34?0:(r<0.67?1:2)); }
+  }
+  function resetTry(){
+    stacked=[]; falling=null; caught=0; dropIdx=0; newSeq();
+    board={cx:320,vx:0,prevVx:0,accel:0}; target=320;
+    teleCx=90+Math.random()*460; phase="tele"; phaseT=0.9; shedCd=0;
+    hint.textContent="Try "+tryN+" of 3 — slide the board to catch each block!";
+    updStatus();
+  }
+  function updStatus(){ status.textContent="🧱 Blocks: "+caught+" / 12 · Try "+tryN+" of 3"; }
+  function topCx(){ if(!stacked.length) return board.cx; let t=stacked[0]; for(const b of stacked){ if(b.y<t.y) t=b; } return t.x+t.w/2; }
+  function surfaces(){
+    const out=[{top:BOARD_TOP,left:board.cx-BOARD_W/2,right:board.cx+BOARD_W/2,ref:"board",vx:board.vx}];
+    for(const b of stacked){ if(b.state==="stacked") out.push({top:b.y,left:b.x,right:b.x+b.w,ref:b,vx:b.vx}); }
+    return out;
+  }
+  function makeFalling(cx){
+    const t=TYPES[seq[dropIdx]];
+    return {x:cx-t.w/2,y:-t.h-4,w:t.w,h:t.h,c:t.c,vy:70,vx:0,state:"falling",on:null};
+  }
+  function tipOff(b){
+    b.state="falling"; b.on=null; b.vy=0;
+    for(const o of stacked.slice()){ if(o!==b&&o.state==="stacked"&&chainHas(o,b)) tipOff(o); }
+  }
+  function chainHas(b,anc){ let cur=b.on; while(cur&&cur!=="board"){ if(cur===anc) return true; cur=cur.on; } return false; }
+  function endTry(msg){
+    if(caught>bestPeak) bestPeak=caught;
+    phase="over"; phaseT=1.8; falling=null; overMsg=msg;
+    hint.textContent=msg; gameTone(90,0.3);
+  }
+  function winGame(){
+    dead=true; timers.forEach(clearTimeout); ints.forEach(clearInterval);
+    api.finish("You stacked all 12 blocks on try "+tryN+"! 🧱🏆");
+  }
+  function step(dt){
+    // board movement toward target (velocity capped, acceleration capped — this is what throws the stack)
+    const desired=Math.max(-720,Math.min(720,(target-board.cx)*9));
+    const dv=desired-board.vx, maxDv=7000*dt;
+    board.prevVx=board.vx;
+    board.vx+=Math.max(-maxDv,Math.min(maxDv,dv));
+    board.accel=dt>0?(board.vx-board.prevVx)/dt:0;
+    board.cx+=board.vx*dt;
+    if(board.cx<BOARD_W/2+4){ board.cx=BOARD_W/2+4; board.vx=0; }
+    if(board.cx>W-BOARD_W/2-4){ board.cx=W-BOARD_W/2-4; board.vx=0; }
+    // stacked blocks ride their support, lowest first
+    const sorted=stacked.filter(b=>b.state==="stacked").sort((a,b)=>b.y-a.y);
+    for(const b of sorted){
+      if(b.state!=="stacked") continue;
+      if(b.on!=="board"&&(!b.on||b.on.state!=="stacked")){ tipOff(b); continue; }
+      const s = b.on==="board" ? {top:BOARD_TOP,left:board.cx-BOARD_W/2,right:board.cx+BOARD_W/2,vx:board.vx,level:0}
+                               : {top:b.on.y,left:b.on.x,right:b.on.x+b.on.w,vx:b.on.vx,level:(b.on.level||0)+1};
+      b.level=s.level;
+      const cap=Math.max(500,2300-230*b.level);
+      const dvv=s.vx-b.vx, maxC=cap*dt;
+      b.vx+=Math.max(-maxC,Math.min(maxC,dvv));
+      b.x+=b.vx*dt;
+      b.y=s.top-b.h;
+      const bcx=b.x+b.w/2;
+      if(bcx<s.left-b.w*0.22||bcx>s.right+b.w*0.22){ tipOff(b); gameTone(120,0.15); }
+    }
+    // whole-tower lean: shed the top block when the stack's centre strays too far
+    shedCd-=dt;
+    const st=stacked.filter(b=>b.state==="stacked");
+    if(st.length>1&&shedCd<=0){
+      let mx=0,mm=0; for(const b of st){ const m=b.w*b.h; mx+=(b.x+b.w/2)*m; mm+=m; }
+      const comX=mx/mm;
+      if(Math.abs(comX-board.cx)>86){
+        let top=st[0]; for(const b of st){ if(b.y<top.y) top=b; }
+        tipOff(top); shedCd=0.6; gameTone(120,0.15);
+      }
+    }
+    // falling blocks (the live drop, plus anything shed)
+    const fallers=[];
+    if(falling) fallers.push(falling);
+    for(const b of stacked) if(b.state==="falling") fallers.push(b);
+    for(const f of fallers){
+      const prevBottom=f.y+f.h;
+      f.vy=Math.min(920,f.vy+1600*dt);
+      f.x+=f.vx*dt; f.y+=f.vy*dt;
+      const newBottom=f.y+f.h;
+      let landed=null;
+      for(const s of surfaces()){
+        if(s.ref===f) continue;
+        if(prevBottom<=s.top+0.5&&newBottom>=s.top){
+          const ov=Math.min(f.x+f.w,s.right)-Math.max(f.x,s.left);
+          if(ov>=8){ if(!landed||s.top<landed.top) landed=s; }
+        }
+      }
+      if(landed){
+        const fcx=f.x+f.w/2;
+        if(fcx<landed.left-f.w*0.22||fcx>landed.right+f.w*0.22){
+          f.vx=(fcx<(landed.left+landed.right)/2?-1:1)*140; // clips the edge and drops
+        } else {
+          f.y=landed.top-f.h; f.vy=0; f.vx=0; f.state="stacked"; f.on=landed.ref;
+          if(falling===f){ falling=null; caught++; dropIdx++; updStatus(); gameTone(170,0.08);
+            if(caught>=12){ phase="hold"; holdT=3; hint.textContent="All 12 stacked — hold steady!"; }
+            else { phase="beat"; phaseT=0.35; }
+          }
+          if(stacked.indexOf(f)<0) stacked.push(f);
+        }
+      }
+      if(phase!=="over"&&f.y+f.h>=GROUND){
+        if(falling===f||st.length){ endTry("A block hit the ground! 💥"); }
+      }
+    }
+    stacked=stacked.filter(b=>b.y<GROUND+40);
+    // phases
+    if(phase==="tele"){ phaseT-=dt; if(phaseT<=0){ falling=makeFalling(teleCx); phase="fall"; } }
+    else if(phase==="beat"){ phaseT-=dt; if(phaseT<=0){ teleCx=90+Math.random()*460; phase="tele"; phaseT=0.9; } }
+    else if(phase==="hold"){
+      holdT-=dt;
+      if(holdT<=0){ winGame(); return; }
+    }
+    else if(phase==="over"){
+      phaseT-=dt;
+      if(phaseT<=0){
+        if(tryN>=3){ dead=true; timers.forEach(clearTimeout); ints.forEach(clearInterval);
+          api.finish("The tower kept toppling — best stack: "+bestPeak+" of 12 blocks! 🧱"); return; }
+        tryN++; resetTry();
+      }
+    }
+  }
+  function draw(){
+    ctx.clearRect(0,0,W,520);
+    // ground
+    ctx.fillStyle="#8a6a45"; ctx.fillRect(0,GROUND,W,20);
+    ctx.fillStyle="#6d5233"; ctx.fillRect(0,GROUND,W,3);
+    // telegraph
+    if(phase==="tele"&&!falling){
+      const t=TYPES[seq[dropIdx]];
+      ctx.strokeStyle="rgba(60,90,130,.45)"; ctx.lineWidth=2; ctx.setLineDash([6,6]);
+      ctx.beginPath(); ctx.moveTo(teleCx,26); ctx.lineTo(teleCx,BOARD_TOP); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle="rgba(60,90,130,.6)"; ctx.strokeRect(teleCx-t.w/2,30,t.w,t.h);
+    }
+    // board
+    ctx.fillStyle="#a06a35"; ctx.beginPath(); ctx.roundRect(board.cx-BOARD_W/2,BOARD_TOP,BOARD_W,BOARD_H,6); ctx.fill();
+    ctx.fillStyle="#503a26"; ctx.beginPath(); ctx.arc(board.cx-BOARD_W/2+16,GROUND-4,6,0,7); ctx.arc(board.cx+BOARD_W/2-16,GROUND-4,6,0,7); ctx.fill();
+    // blocks
+    const all=stacked.slice(); if(falling) all.push(falling);
+    for(const b of all){
+      ctx.fillStyle=b.c; ctx.beginPath(); ctx.roundRect(b.x,b.y,b.w,b.h,4); ctx.fill();
+      ctx.strokeStyle="rgba(40,25,10,.35)"; ctx.lineWidth=1.5; ctx.stroke();
+    }
+    // balance meter
+    const st=stacked.filter(b=>b.state==="stacked");
+    ctx.fillStyle="rgba(80,58,38,.18)"; ctx.beginPath(); ctx.roundRect(W/2-90,8,180,10,5); ctx.fill();
+    ctx.fillStyle="rgba(91,140,90,.5)"; ctx.beginPath(); ctx.roundRect(W/2-39,8,78,10,5); ctx.fill();
+    if(st.length){
+      let mx=0,mm=0; for(const b of st){ const m=b.w*b.h; mx+=(b.x+b.w/2)*m; mm+=m; }
+      const off=Math.max(-86,Math.min(86,(mx/mm)-board.cx));
+      ctx.fillStyle=Math.abs(off)<43?"#3f7a3c":(Math.abs(off)<86?"#dfa400":"#b03a2e");
+      ctx.beginPath(); ctx.arc(W/2+off,13,6,0,7); ctx.fill();
+    }
+    if(phase==="hold"){
+      ctx.fillStyle="#503a26"; ctx.font="bold 30px Georgia,serif"; ctx.textAlign="center";
+      ctx.fillText("Hold steady… "+Math.ceil(holdT),W/2,52); ctx.textAlign="left";
+    }
+    if(phase==="over"){
+      ctx.fillStyle="#503a26"; ctx.font="bold 21px Georgia,serif"; ctx.textAlign="center";
+      ctx.fillText(tryN>=3?"Out of tries!":"Try "+(tryN+1)+" coming up…",W/2,52); ctx.textAlign="left";
+    }
+  }
+  function toWorldX(e){
+    const rect=cv.getBoundingClientRect();
+    return (e.clientX-rect.left)/rect.width*W;
+  }
+  cv.addEventListener("pointerdown",e=>{ target=toWorldX(e); });
+  cv.addEventListener("pointermove",e=>{ if(e.buttons||e.pointerType==="touch") target=toWorldX(e); });
+  window.addEventListener("keydown",bsKeys);
+  function bsKeys(e){
+    if(dead) return;
+    if(e.key==="ArrowLeft"){ target=Math.max(40,target-30); }
+    if(e.key==="ArrowRight"){ target=Math.min(W-40,target+30); }
+  }
+  cv._game={ dropCx:()=>falling?(falling.x+falling.w/2):teleCx, topCx:topCx, boardCx:()=>board.cx,
+    setTarget:(x)=>{ target=x; }, phase:()=>phase, stackedCount:()=>stacked.filter(b=>b.state==="stacked").length, caught:()=>caught };
+  resetTry();
+  const iv=setInterval(()=>{ if(dead) return; step(1/60); draw(); },16); ints.push(iv);
+  return ()=>{ dead=true; window.removeEventListener("keydown",bsKeys); timers.forEach(clearTimeout); ints.forEach(clearInterval); };
+}
+const GAMES=[{id:"breakout",title:"🧱 Breakout",start:gameBreakout},{id:"startap",title:"⭐ Star Tap",start:gameStarTap},{id:"hangman",title:"🔤 Hangman",start:gameHangman},{id:"memory",title:"🧠 Memory Match",start:gameMemory},{id:"shell",title:"👀 Shell Game",start:gameShell},{id:"gifthunt",title:"🎁 Gift Card Hunt",start:gameGiftHunt},{id:"catchstars",title:"⭐ Catch the Stars",start:gameCatchStars},{id:"reaction",title:"🚀 Reaction Rocket",start:gameReaction},{id:"simon",title:"🎵 Simon Echo",start:gameSimon},{id:"quickcount",title:"🔢 Quick Count",start:gameQuickCount},{id:"rps",title:"✊ Rock Paper Scissors",start:gameRPS},{id:"tower",title:"🗼 LED Tower",start:gameTower},{id:"linerider",title:"🛷 Line Rider",start:gameLineRider},{id:"blockstacker",title:"🧱 Block Stacker",start:gameBlockStacker}];
 
 /* ---------------- ANYTIME BOX ---------------- */
 function boxCatalog(){ return cards.filter(c=>c.category==="anytime"&&c.active!==false); }
