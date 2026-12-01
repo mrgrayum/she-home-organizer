@@ -248,6 +248,10 @@ body.display-mode .broutine{background:rgba(255,253,247,.75);border:1px solid rg
 .tw-row.locked{background:#58b368; border-color:#3d8b4f;}
 .tw-row.moving{background:#fff3b0; border-color:#f5b800; box-shadow:0 0 10px 3px rgba(245,184,0,.75);}
 .tw-row.stopped{background:#e05a4e; border-color:#b03a2e;}
+
+.lr-canvas{width:100%; max-width:640px; display:block; margin:0 auto; background:linear-gradient(180deg,#e8f3fb,#fdfefe); border:1px solid rgba(80,58,38,.25); border-radius:12px; touch-action:none;}
+.lr-tools{display:flex; flex-wrap:wrap; gap:.4rem; justify-content:center; margin:.55rem 0 .1rem;}
+.lr-tools .btn.on{outline:3px solid #dfa400; outline-offset:1px;}
 .gb-code{display:inline-block; font-size:1.45rem; font-weight:800; letter-spacing:.03em; background:#fff3c4; border:1px solid #dfa400; padding:.08rem .65rem; border-radius:9px; color:#503a26;}
 /* No double-tap zoom delay/gesture at the root; scrolling still pans. */
 html,body{touch-action:manipulation}
@@ -1592,7 +1596,151 @@ function gameTower(host,api){
   paint();
   return ()=>{ dead=true; timers.forEach(clearTimeout); ints.forEach(clearInterval); };
 }
-const GAMES=[{id:"breakout",title:"🧱 Breakout",start:gameBreakout},{id:"startap",title:"⭐ Star Tap",start:gameStarTap},{id:"hangman",title:"🔤 Hangman",start:gameHangman},{id:"memory",title:"🧠 Memory Match",start:gameMemory},{id:"shell",title:"👀 Shell Game",start:gameShell},{id:"gifthunt",title:"🎁 Gift Card Hunt",start:gameGiftHunt},{id:"catchstars",title:"⭐ Catch the Stars",start:gameCatchStars},{id:"reaction",title:"🚀 Reaction Rocket",start:gameReaction},{id:"simon",title:"🎵 Simon Echo",start:gameSimon},{id:"quickcount",title:"🔢 Quick Count",start:gameQuickCount},{id:"rps",title:"✊ Rock Paper Scissors",start:gameRPS},{id:"tower",title:"🗼 LED Tower",start:gameTower}];
+
+function gameLineRider(host,api){
+  host.innerHTML='<div class="game-status" id="lr-status"></div>'
+    +'<canvas id="lr-cv" width="640" height="420" class="lr-canvas"></canvas>'
+    +'<div class="lr-tools">'
+    +'<button class="btn sage on" id="lr-draw">✏️ Draw</button>'
+    +'<button class="btn ghost" id="lr-erase">🧽 Erase</button>'
+    +'<button class="btn ghost" id="lr-move">✋ Move</button>'
+    +'<button class="btn sage" id="lr-ride">▶ Ride</button>'
+    +'<button class="btn ghost" id="lr-reset">↺ Rider</button>'
+    +'<button class="btn ghost" id="lr-clear">🗑 Clear</button>'
+    +'</div>'
+    +'<p class="progress-note" style="text-align:center" id="lr-hint"></p>';
+  const cv=host.querySelector("#lr-cv"), ctx=cv.getContext("2d"), status=host.querySelector("#lr-status"), hint=host.querySelector("#lr-hint");
+  const bDraw=host.querySelector("#lr-draw"), bErase=host.querySelector("#lr-erase"), bMove=host.querySelector("#lr-move"), bRide=host.querySelector("#lr-ride"), bReset=host.querySelector("#lr-reset"), bClear=host.querySelector("#lr-clear");
+  let dead=false, timers=[], ints=[];
+  function later(fn,ms){ timers.push(setTimeout(()=>{ if(!dead) fn(); },ms)); }
+  const GRAV=0.5, GROUND_KEEP=0.9985, AIR_KEEP=0.9999, RADIUS=8, PX_PER_M=20;
+  const START={x:36,y:56};
+  const STARTER=[[10,150],[110,185],[220,240],[330,305],[430,350],[520,368],[600,362],[675,338],[745,308],[800,282],[905,318],[1010,362],[1130,392],[1280,408],[1450,414]];
+  let lines=[], tool="draw", mode="edit", remain=120, drawing=false, lastPt=null, panFrom=null;
+  let cam={x:0,y:0}, rider=null, rideDist=0, best=0, stillSteps=0, totalPts=0;
+  function starterLines(){ return [STARTER.map(p=>({x:p[0],y:p[1]}))]; }
+  function maxLineY(){ let m=0; lines.forEach(L=>L.forEach(p=>{ if(p.y>m) m=p.y; })); return m; }
+  function resetRider(){ rider={x:START.x,y:START.y,vx:0,vy:0,grounded:false,ang:0}; rideDist=0; stillSteps=0; }
+  lines=starterLines(); totalPts=STARTER.length; resetRider();
+  function fmtT(s){ s=Math.max(0,Math.ceil(s)); return Math.floor(s/60)+":"+("0"+(s%60)).slice(-2); }
+  function updStatus(){ status.textContent="⏱ "+fmtT(remain)+(mode==="ride"?" · Ride: "+Math.round(rideDist/PX_PER_M)+" m":"")+" · Best ride: "+Math.round(best/PX_PER_M)+" m"; }
+  function segs(){
+    const out=[];
+    for(const L of lines){ for(let i=0;i+1<L.length;i++) out.push([L[i],L[i+1]]); }
+    return out;
+  }
+  function step(){
+    if(mode!=="ride"||!rider) return;
+    const r=rider;
+    r.vy+=GRAV;
+    if(!r.grounded){ r.vx*=AIR_KEEP; r.vy*=AIR_KEEP; }
+    const ox=r.x, oy=r.y;
+    r.x+=r.vx; r.y+=r.vy;
+    let bestSeg=null, bestD=1e9, bestCp=null, bestT=null, bestN=null;
+    const SS=segs();
+    for(const sg of SS){
+      const ax=sg[0].x, ay=sg[0].y, bx=sg[1].x, by=sg[1].y;
+      const dx=bx-ax, dy=by-ay, len2=dx*dx+dy*dy||1;
+      let t=((r.x-ax)*dx+(r.y-ay)*dy)/len2; t=Math.max(0,Math.min(1,t));
+      const cx=ax+dx*t, cy=ay+dy*t;
+      const ddx=r.x-cx, ddy=r.y-cy, d=Math.sqrt(ddx*ddx+ddy*ddy);
+      if(d<bestD){ bestD=d; bestSeg=sg; bestCp={x:cx,y:cy}; const len=Math.sqrt(len2); bestT={x:dx/len,y:dy/len}; bestN={x:-bestT.y,y:bestT.x}; if(bestN.y>0){ bestN={x:-bestN.x,y:-bestN.y}; } }
+    }
+    r.grounded=false;
+    if(bestSeg&&bestD<RADIUS+7){
+      const side=(r.x-bestCp.x)*bestN.x+(r.y-bestCp.y)*bestN.y;
+      if(side>-RADIUS-7){
+        r.x=bestCp.x+bestN.x*RADIUS; r.y=bestCp.y+bestN.y*RADIUS;
+        let sp=r.vx*bestT.x+r.vy*bestT.y;
+        sp*=GROUND_KEEP;
+        r.vx=bestT.x*sp; r.vy=bestT.y*sp;
+        r.grounded=true; r.ang=Math.atan2(bestT.y,bestT.x); if(Math.abs(sp)<0.05&&Math.abs(bestT.y)<0.2){ r.vx=0; r.vy=0; }
+      }
+    }
+    rideDist+=Math.sqrt((r.x-ox)*(r.x-ox)+(r.y-oy)*(r.y-oy));
+    cam.x=r.x-210; cam.y=r.y-215;
+    if(Math.abs(r.vx)+Math.abs(r.vy)<0.25&&r.grounded){ stillSteps++; } else stillSteps=0;
+    if(r.y>maxLineY()+650){ endRide("Wipeout! 💥 Reset the rider or draw a landing."); return; }
+    if(stillSteps>80){ endRide("Ride over — "+Math.round(rideDist/PX_PER_M)+" m! ↺ to ride again, or keep drawing."); return; }
+    updStatus();
+  }
+  function endRide(msg){
+    if(rideDist>best) best=rideDist;
+    mode="edit"; bRide.textContent="▶ Ride"; hint.textContent=msg; updStatus();
+  }
+  function draw(){
+    ctx.clearRect(0,0,640,420);
+    ctx.lineCap="round"; ctx.lineJoin="round";
+    ctx.strokeStyle="#33506e"; ctx.lineWidth=3.5;
+    for(const L of lines){ if(L.length<2) continue; ctx.beginPath(); ctx.moveTo(L[0].x-cam.x,L[0].y-cam.y); for(let i=1;i<L.length;i++) ctx.lineTo(L[i].x-cam.x,L[i].y-cam.y); ctx.stroke(); }
+    ctx.font="20px serif"; ctx.fillText("🚩",START.x-cam.x-4,START.y-cam.y-14);
+    if(rider){
+      const r=rider, px=r.x-cam.x, py=r.y-cam.y;
+      ctx.save(); ctx.translate(px,py); ctx.rotate(r.grounded?Math.max(-1.05,Math.min(1.05,r.ang)):Math.max(-0.5,Math.min(0.5,r.vx*0.02)));
+      ctx.strokeStyle="#b03a2e"; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(-11,7); ctx.lineTo(9,7); ctx.lineTo(13,3); ctx.stroke();
+      ctx.strokeStyle="#503a26"; ctx.lineWidth=2.6; ctx.beginPath(); ctx.moveTo(6,7); ctx.lineTo(0,-1); ctx.moveTo(-6,7); ctx.lineTo(0,-1); ctx.moveTo(0,-1); ctx.lineTo(2,-11); ctx.moveTo(2,-11); ctx.lineTo(9,-5); ctx.stroke();
+      ctx.fillStyle="#f2c230"; ctx.beginPath(); ctx.arc(3,-15,4.4,0,7); ctx.fill();
+      ctx.restore();
+    }
+  }
+  function toWorld(e){
+    const rect=cv.getBoundingClientRect();
+    const sx=(e.clientX-rect.left)/rect.width*640, sy=(e.clientY-rect.top)/rect.height*420;
+    return {x:sx+cam.x, y:sy+cam.y};
+  }
+  cv.addEventListener("pointerdown",e=>{
+    if(dead||mode==="ride") return;
+    const p=toWorld(e);
+    if(tool==="draw"){ if(totalPts<1500){ drawing=true; const L=[p]; lines.push(L); totalPts++; lastPt=p; } }
+    else if(tool==="move"){ panFrom={x:e.clientX,y:e.clientY,camx:cam.x,camy:cam.y}; }
+    else if(tool==="erase"){ drawing=true; eraseAt(p); }
+  });
+  cv.addEventListener("pointermove",e=>{
+    if(dead||mode==="ride") return;
+    if(tool==="move"&&panFrom){ const rect=cv.getBoundingClientRect(); cam.x=panFrom.camx-(e.clientX-panFrom.x)/rect.width*640; cam.y=panFrom.camy-(e.clientY-panFrom.y)/rect.height*420; return; }
+    if(!drawing) return;
+    const p=toWorld(e);
+    if(tool==="draw"){
+      if(lastPt&&Math.sqrt((p.x-lastPt.x)*(p.x-lastPt.x)+(p.y-lastPt.y)*(p.y-lastPt.y))>=6&&totalPts<1500){ lines[lines.length-1].push(p); totalPts++; lastPt=p; }
+    } else if(tool==="erase"){ eraseAt(p); }
+  });
+  function endDraw(){ drawing=false; panFrom=null; }
+  cv.addEventListener("pointerup",endDraw);
+  cv.addEventListener("pointerleave",endDraw);
+  function eraseAt(p){
+    const R=16;
+    lines=lines.filter(L=>{
+      for(let i=L.length-1;i>=0;i--){ if(Math.sqrt((L[i].x-p.x)*(L[i].x-p.x)+(L[i].y-p.y)*(L[i].y-p.y))<R){ L.splice(i,1); totalPts--; } }
+      return L.length>1;
+    });
+  }
+  function setTool(t){
+    tool=t;
+    bDraw.className="btn "+(t==="draw"?"sage on":"ghost"); bErase.className="btn "+(t==="erase"?"sage on":"ghost"); bMove.className="btn "+(t==="move"?"sage on":"ghost");
+  }
+  bDraw.addEventListener("click",()=>setTool("draw"));
+  bErase.addEventListener("click",()=>setTool("erase"));
+  bMove.addEventListener("click",()=>setTool("move"));
+  bRide.addEventListener("click",()=>{
+    if(dead) return;
+    if(mode==="edit"){ mode="ride"; stillSteps=0; bRide.textContent="⏸ Pause"; hint.textContent="Riding! 🏂"; gameTone(660,0.1); }
+    else { mode="edit"; bRide.textContent="▶ Ride"; hint.textContent="Paused — ▶ to keep riding, ↺ to start over."; if(rideDist>best) best=rideDist; }
+    updStatus();
+  });
+  bReset.addEventListener("click",()=>{ if(dead) return; if(rideDist>best) best=rideDist; mode="edit"; bRide.textContent="▶ Ride"; resetRider(); cam={x:0,y:0}; hint.textContent="Rider back at the flag. Draw, then ▶ Ride!"; updStatus(); });
+  bClear.addEventListener("click",()=>{ if(dead) return; lines=[]; totalPts=0; if(rideDist>best) best=rideDist; mode="edit"; bRide.textContent="▶ Ride"; resetRider(); cam={x:0,y:0}; hint.textContent="Fresh snow! Draw a track, then ▶ Ride."; updStatus(); });
+  hint.textContent="Draw a track (or ride the starter hill), then tap ▶ Ride!";
+  updStatus();
+  const iv=setInterval(()=>{ if(dead) return; step(); draw(); },16); ints.push(iv);
+  const cd=setInterval(()=>{
+    if(dead) return;
+    remain-=0.25; updStatus();
+    if(remain<=0){ if(rideDist>best) best=rideDist; dead=true; timers.forEach(clearTimeout); ints.forEach(clearInterval);
+      api.finish(best>0?("Time's up! Your longest ride was "+Math.round(best/PX_PER_M)+" m! 🛷"):("Time's up! Great track building! 🛷")); }
+  },250); ints.push(cd);
+  return ()=>{ dead=true; timers.forEach(clearTimeout); ints.forEach(clearInterval); };
+}
+const GAMES=[{id:"breakout",title:"🧱 Breakout",start:gameBreakout},{id:"startap",title:"⭐ Star Tap",start:gameStarTap},{id:"hangman",title:"🔤 Hangman",start:gameHangman},{id:"memory",title:"🧠 Memory Match",start:gameMemory},{id:"shell",title:"👀 Shell Game",start:gameShell},{id:"gifthunt",title:"🎁 Gift Card Hunt",start:gameGiftHunt},{id:"catchstars",title:"⭐ Catch the Stars",start:gameCatchStars},{id:"reaction",title:"🚀 Reaction Rocket",start:gameReaction},{id:"simon",title:"🎵 Simon Echo",start:gameSimon},{id:"quickcount",title:"🔢 Quick Count",start:gameQuickCount},{id:"rps",title:"✊ Rock Paper Scissors",start:gameRPS},{id:"tower",title:"🗼 LED Tower",start:gameTower},{id:"linerider",title:"🛷 Line Rider",start:gameLineRider}];
 
 /* ---------------- ANYTIME BOX ---------------- */
 function boxCatalog(){ return cards.filter(c=>c.category==="anytime"&&c.active!==false); }
