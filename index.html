@@ -1643,7 +1643,9 @@ function gameLineRider(host,api){
     for(const sg of SS){
       const ax=sg[0].x, ay=sg[0].y, bx=sg[1].x, by=sg[1].y;
       const dx=bx-ax, dy=by-ay, len2=dx*dx+dy*dy||1;
-      let t=((r.x-ax)*dx+(r.y-ay)*dy)/len2; t=Math.max(0,Math.min(1,t));
+      const tRaw=((r.x-ax)*dx+(r.y-ay)*dy)/len2;
+      if(tRaw<-0.05||tRaw>1.05) continue;
+      let t=Math.max(0,Math.min(1,tRaw));
       const cx=ax+dx*t, cy=ay+dy*t;
       const ddx=r.x-cx, ddy=r.y-cy, d=Math.sqrt(ddx*ddx+ddy*ddy);
       if(d<bestD){ bestD=d; bestSeg=sg; bestCp={x:cx,y:cy}; const len=Math.sqrt(len2); bestT={x:dx/len,y:dy/len}; bestN={x:-bestT.y,y:bestT.x}; if(bestN.y>0){ bestN={x:-bestN.x,y:-bestN.y}; } }
@@ -1652,7 +1654,7 @@ function gameLineRider(host,api){
     if(bestSeg&&bestD<RADIUS+7){
       const side=(r.x-bestCp.x)*bestN.x+(r.y-bestCp.y)*bestN.y;
       if(side>-RADIUS-7){
-        r.x=bestCp.x+bestN.x*RADIUS; r.y=bestCp.y+bestN.y*RADIUS;
+        const push=RADIUS-side; r.x+=bestN.x*push; r.y+=bestN.y*push;
         let sp=r.vx*bestT.x+r.vy*bestT.y;
         sp*=GROUND_KEEP;
         r.vx=bestT.x*sp; r.vy=bestT.y*sp;
