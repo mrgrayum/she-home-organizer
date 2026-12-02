@@ -1638,28 +1638,31 @@ function gameLineRider(host,api){
     if(!r.grounded){ r.vx*=AIR_KEEP; r.vy*=AIR_KEEP; }
     const ox=r.x, oy=r.y;
     r.x+=r.vx; r.y+=r.vy;
-    let bestSeg=null, bestD=1e9, bestCp=null, bestT=null, bestN=null;
+    let bestSeg=null, bestSide=0, bestKey=1e9, bestT=null, bestN=null;
     const SS=segs();
     for(const sg of SS){
       const ax=sg[0].x, ay=sg[0].y, bx=sg[1].x, by=sg[1].y;
       const dx=bx-ax, dy=by-ay, len2=dx*dx+dy*dy||1;
       const tRaw=((r.x-ax)*dx+(r.y-ay)*dy)/len2;
-      if(tRaw<-0.05||tRaw>1.05) continue;
-      let t=Math.max(0,Math.min(1,tRaw));
-      const cx=ax+dx*t, cy=ay+dy*t;
-      const ddx=r.x-cx, ddy=r.y-cy, d=Math.sqrt(ddx*ddx+ddy*ddy);
-      if(d<bestD){ bestD=d; bestSeg=sg; bestCp={x:cx,y:cy}; const len=Math.sqrt(len2); bestT={x:dx/len,y:dy/len}; bestN={x:-bestT.y,y:bestT.x}; if(bestN.y>0){ bestN={x:-bestN.x,y:-bestN.y}; } }
+      if(tRaw<-0.01||tRaw>1.01) continue;
+      const len=Math.sqrt(len2), tx=dx/len, ty=dy/len;
+      let nx=-ty, ny=tx; if(ny>0){ nx=-nx; ny=-ny; }
+      const fx=ax+dx*tRaw, fy=ay+dy*tRaw;
+      const side=(r.x-fx)*nx+(r.y-fy)*ny;
+      const prevSide=(ox-fx)*nx+(oy-fy)*ny;
+      let key=null;
+      if(side>=-3&&side<RADIUS+7) key=side;
+      else if(prevSide>0&&side<-3&&side>-22) key=-100-side;
+      if(key===null||key>=bestKey) continue;
+      bestKey=key; bestSide=side; bestSeg=sg; bestT={x:tx,y:ty}; bestN={x:nx,y:ny};
     }
     r.grounded=false;
-    if(bestSeg&&bestD<RADIUS+7){
-      const side=(r.x-bestCp.x)*bestN.x+(r.y-bestCp.y)*bestN.y;
-      if(side>-RADIUS-7){
-        const push=RADIUS-side; r.x+=bestN.x*push; r.y+=bestN.y*push;
-        let sp=r.vx*bestT.x+r.vy*bestT.y;
-        sp*=GROUND_KEEP;
-        r.vx=bestT.x*sp; r.vy=bestT.y*sp;
-        r.grounded=true; r.ang=Math.atan2(bestT.y,bestT.x); if(Math.abs(sp)<0.05&&Math.abs(bestT.y)<0.2){ r.vx=0; r.vy=0; }
-      }
+    if(bestSeg){
+      const push=RADIUS-bestSide; r.x+=bestN.x*push; r.y+=bestN.y*push;
+      let sp=r.vx*bestT.x+r.vy*bestT.y;
+      sp*=GROUND_KEEP;
+      r.vx=bestT.x*sp; r.vy=bestT.y*sp;
+      r.grounded=true; r.ang=Math.atan2(bestT.y,bestT.x); if(Math.abs(sp)<0.05&&Math.abs(bestT.y)<0.2){ r.vx=0; r.vy=0; }
     }
     rideDist+=Math.sqrt((r.x-ox)*(r.x-ox)+(r.y-oy)*(r.y-oy));
     cam.x=r.x-210; cam.y=r.y-215;
