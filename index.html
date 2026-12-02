@@ -1599,6 +1599,69 @@ function gameTower(host,api){
   return ()=>{ dead=true; timers.forEach(clearTimeout); ints.forEach(clearInterval); };
 }
 
+function lrDeJitter(pts){
+  let P=pts.map(p=>({x:p.x,y:p.y}));
+  const N=P.length; if(N<3) return P;
+  for(let pass=0;pass<10;pass++){
+    const Q=new Array(N);
+    Q[0]=P[0]; Q[N-1]=P[N-1];
+    for(let i=1;i<N-1;i++){
+      const mx=(P[i-1].x+P[i+1].x)/2, my=(P[i-1].y+P[i+1].y)/2;
+      const dev=Math.sqrt((P[i].x-mx)*(P[i].x-mx)+(P[i].y-my)*(P[i].y-my));
+      const t=Math.min(1,dev/26);
+      const w=0.05+0.77*t;
+      Q[i]={x:mx+(P[i].x-mx)*w, y:my+(P[i].y-my)*w};
+    }
+    P=Q;
+  }
+  return P;
+}
+function lrSimplify(pts,eps){
+  if(pts.length<3) return pts.slice();
+  const keep=new Array(pts.length).fill(false); keep[0]=keep[pts.length-1]=true;
+  const stack=[[0,pts.length-1]];
+  while(stack.length){
+    const ab=stack.pop(), a=ab[0], b=ab[1];
+    const A=pts[a], B=pts[b];
+    const dx=B.x-A.x, dy=B.y-A.y, cl=Math.sqrt(dx*dx+dy*dy);
+    let dmax=0, idx=-1;
+    for(let i=a+1;i<b;i++){
+      const p=pts[i];
+      const d=cl<0.001? Math.sqrt((p.x-A.x)*(p.x-A.x)+(p.y-A.y)*(p.y-A.y)) : Math.abs((p.x-A.x)*dy-(p.y-A.y)*dx)/cl;
+      if(d>dmax){ dmax=d; idx=i; }
+    }
+    if(idx>0&&dmax>eps){ keep[idx]=true; stack.push([a,idx]); stack.push([idx,b]); }
+  }
+  return pts.filter((p,i)=>keep[i]);
+}
+function lrSmoothStroke(raw){
+  if(!raw||raw.length<3) return raw? raw.slice() : [];
+  let P=lrSimplify(lrDeJitter(raw),5.2);
+  if(P.length<3) return P;
+  let out=[{x:raw[0].x,y:raw[0].y}];
+  for(let i=0;i<P.length-1;i++){
+    const p0=P[Math.max(0,i-1)], p1=P[i], p2=P[i+1], p3=P[Math.min(P.length-1,i+2)];
+    const span=Math.sqrt((p2.x-p1.x)*(p2.x-p1.x)+(p2.y-p1.y)*(p2.y-p1.y));
+    const n=Math.max(2,Math.min(12,Math.round(span/5)));
+    for(let k=1;k<=n;k++){
+      const t=k/n, t2=t*t, t3=t2*t;
+      out.push({
+        x:0.5*((2*p1.x)+(-p0.x+p2.x)*t+(2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+(-p0.x+3*p1.x-3*p2.x+p3.x)*t3),
+        y:0.5*((2*p1.y)+(-p0.y+p2.y)*t+(2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+(-p0.y+3*p1.y-3*p2.y+p3.y)*t3)
+      });
+    }
+  }
+  for(let pass=0;pass<5;pass++){
+    const Q=out.slice();
+    for(let i=1;i<out.length-1;i++){
+      Q[i]={x:0.3*out[i-1].x+0.4*out[i].x+0.3*out[i+1].x, y:0.3*out[i-1].y+0.4*out[i].y+0.3*out[i+1].y};
+    }
+    out=Q;
+  }
+  out[0]={x:raw[0].x,y:raw[0].y};
+  out[out.length-1]={x:raw[raw.length-1].x,y:raw[raw.length-1].y};
+  return out;
+}
 function gameLineRider(host,api){
   host.innerHTML='<div class="game-status" id="lr-status"></div>'
     +'<canvas id="lr-cv" width="640" height="420" class="lr-canvas"></canvas>'
@@ -1609,6 +1672,7 @@ function gameLineRider(host,api){
     +'<button class="btn sage" id="lr-ride">▶ Ride</button>'
     +'<button class="btn ghost" id="lr-reset">↺ Rider</button>'
     +'<button class="btn ghost" id="lr-clear">🗑 Clear</button>'
+    +'<button class="btn sage on" id="lr-smooth">〰️ Smooth: On</button>'
     +'</div>'
     +'<p class="progress-note" style="text-align:center" id="lr-hint"></p>';
   const cv=host.querySelector("#lr-cv"), ctx=cv.getContext("2d"), status=host.querySelector("#lr-status"), hint=host.querySelector("#lr-hint");
@@ -1618,7 +1682,7 @@ function gameLineRider(host,api){
   const GRAV=0.5, GROUND_KEEP=0.9985, AIR_KEEP=0.9999, RADIUS=8, PX_PER_M=20;
   const START={x:36,y:56};
   const STARTER=[[10,150],[110,185],[220,240],[330,305],[430,350],[520,368],[600,362],[675,338],[745,308],[800,282],[905,318],[1010,362],[1130,392],[1280,408],[1450,414]];
-  let lines=[], tool="draw", mode="edit", remain=120, drawing=false, lastPt=null, panFrom=null;
+  let lines=[], tool="draw", mode="edit", remain=120, drawing=false, lastPt=null, smoothOn=true, rawStroke=null, panFrom=null;
   let cam={x:0,y:0}, rider=null, rideDist=0, best=0, stillSteps=0, totalPts=0;
   function starterLines(){ return [STARTER.map(p=>({x:p[0],y:p[1]}))]; }
   function maxLineY(){ let m=0; lines.forEach(L=>L.forEach(p=>{ if(p.y>m) m=p.y; })); return m; }
@@ -1698,7 +1762,7 @@ function gameLineRider(host,api){
   cv.addEventListener("pointerdown",e=>{
     if(dead||mode==="ride") return;
     const p=toWorld(e);
-    if(tool==="draw"){ if(totalPts<1500){ drawing=true; const L=[p]; lines.push(L); totalPts++; lastPt=p; } }
+    if(tool==="draw"){ if(totalPts<1500){ drawing=true; rawStroke=[p]; lines.push(smoothOn?lrSmoothStroke(rawStroke):[p]); totalPts=lines.reduce((s,L)=>s+L.length,0); lastPt=p; } }
     else if(tool==="move"){ panFrom={x:e.clientX,y:e.clientY,camx:cam.x,camy:cam.y}; }
     else if(tool==="erase"){ drawing=true; eraseAt(p); }
   });
@@ -1708,10 +1772,10 @@ function gameLineRider(host,api){
     if(!drawing) return;
     const p=toWorld(e);
     if(tool==="draw"){
-      if(lastPt&&Math.sqrt((p.x-lastPt.x)*(p.x-lastPt.x)+(p.y-lastPt.y)*(p.y-lastPt.y))>=6&&totalPts<1500){ lines[lines.length-1].push(p); totalPts++; lastPt=p; }
+      if(lastPt&&Math.sqrt((p.x-lastPt.x)*(p.x-lastPt.x)+(p.y-lastPt.y)*(p.y-lastPt.y))>=(smoothOn?3:6)&&totalPts<1500){ if(smoothOn){ if(rawStroke&&rawStroke.length<900){ rawStroke.push(p); lines[lines.length-1]=lrSmoothStroke(rawStroke); totalPts=lines.reduce((s,L)=>s+L.length,0); } } else { lines[lines.length-1].push(p); totalPts++; } lastPt=p; }
     } else if(tool==="erase"){ eraseAt(p); }
   });
-  function endDraw(){ drawing=false; panFrom=null; }
+  function endDraw(){ drawing=false; panFrom=null; rawStroke=null; }
   cv.addEventListener("pointerup",endDraw);
   cv.addEventListener("pointerleave",endDraw);
   function eraseAt(p){
@@ -1728,6 +1792,8 @@ function gameLineRider(host,api){
   bDraw.addEventListener("click",()=>setTool("draw"));
   bErase.addEventListener("click",()=>setTool("erase"));
   bMove.addEventListener("click",()=>setTool("move"));
+  const bSmooth=host.querySelector("#lr-smooth");
+  bSmooth.addEventListener("click",()=>{ smoothOn=!smoothOn; bSmooth.textContent=smoothOn?"〰️ Smooth: On":"〰️ Smooth: Off"; bSmooth.className="btn "+(smoothOn?"sage on":"ghost"); });
   bRide.addEventListener("click",()=>{
     if(dead) return;
     if(mode==="edit"){ mode="ride"; stillSteps=0; bRide.textContent="⏸ Pause"; hint.textContent="Riding! 🏂"; gameTone(660,0.1); }
