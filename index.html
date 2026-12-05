@@ -1270,8 +1270,8 @@ function gameBreakout(host,api){
   const cv=host.querySelector("#bk-cv"), ctx=cv.getContext("2d");
   const W=640,H=420, rows=5, cols=8, bw=70, bh=20, gap=6, top=54, left0=(W-(cols*bw+(cols-1)*gap))/2;
   const colors=["#c96f4a","#d9a441","#5b8a72","#4d96a9","#a86ba8"];
-  let bricks=[]; for(let r=0;r<rows;r++) for(let c=0;c<cols;c++) bricks.push({x:left0+c*(bw+gap), y:top+r*(bh+gap), r:r, on:true});
-  let px=W/2-45, bx=W/2, by=H-60, vx=3.2, vy=-3.6, lives=3, score=0, raf=0, dead=false;
+  let bricks=[]; for(let r=0;r<rows;r++) for(let c=0;c<cols;c++) bricks.push({x:left0+c*(bw+gap), y:top+r*(bh+gap), r:r, on:true, hp:r===0?3:1, maxhp:r===0?3:1});
+  let px=W/2-45, bx=W/2, by=H-60, vx=3.2, vy=-3.6, lives=3, score=0, raf=0, dead=false, spd=1;
   const status=host.querySelector("#bk-status");
   function upd(){ status.textContent="🧱 "+score+" bricks · "+"❤️".repeat(Math.max(0,lives)); }
   upd();
@@ -1282,16 +1282,17 @@ function gameBreakout(host,api){
     bx+=vx; by+=vy;
     if(bx<10){ bx=10; vx=Math.abs(vx); } if(bx>W-10){ bx=W-10; vx=-Math.abs(vx); }
     if(by<10){ by=10; vy=Math.abs(vy); }
-    if(vy>0&&by+10>=H-24&&by+10<=H-6&&bx>=px-6&&bx<=px+96){ vy=-Math.abs(vy); vx=((bx-(px+45))/45)*4.2; gameTone(660,0.06,"square"); }
-    if(by>H+14){ lives--; upd(); gameTone(220,0.2,"sawtooth"); if(lives<=0){ dead=true; api.finish("Game over — you broke "+score+" bricks!"); return; } bx=W/2; by=H-60; vx=3.2; vy=-3.6; }
-    for(let i=0;i<bricks.length;i++){ const b=bricks[i]; if(b.on&&bx+9>b.x&&bx-9<b.x+bw&&by+9>b.y&&by-9<b.y+bh){ b.on=false; score++; vy=-vy; gameTone(880,0.05,"square"); upd(); break; } }
+    if(vy>0&&by+10>=H-24&&by+10<=H-6&&bx>=px-6&&bx<=px+96){ vy=-Math.abs(vy); vx=((bx-(px+45))/45)*4.2*spd; gameTone(660,0.06,"square"); }
+    if(by>H+14){ lives--; upd(); gameTone(220,0.2,"sawtooth"); if(lives<=0){ dead=true; api.finish("Game over — you broke "+score+" bricks!"); return; } bx=W/2; by=H-60; vx=3.2*spd; vy=-3.6*spd; }
+    for(let i=0;i<bricks.length;i++){ const b=bricks[i]; if(b.on&&bx+9>b.x&&bx-9<b.x+bw&&by+9>b.y&&by-9<b.y+bh){ vy=-vy; b.hp--; if(b.hp<=0){ b.on=false; score++; const om=spd; spd=1+0.9*(score/(rows*cols)); vx*=spd/om; vy*=spd/om; gameTone(880,0.05,"square"); } else { gameTone(520,0.05,"square"); } upd(); break; } }
     if(score>=rows*cols){ dead=true; api.finish("You cleared every brick! Amazing!"); return; }
     ctx.clearRect(0,0,W,H);
-    for(let i=0;i<bricks.length;i++){ const b=bricks[i]; if(!b.on) continue; ctx.fillStyle=colors[b.r]; ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(b.x,b.y,bw,bh,5); else ctx.rect(b.x,b.y,bw,bh); ctx.fill(); }
+    for(let i=0;i<bricks.length;i++){ const b=bricks[i]; if(!b.on) continue; ctx.fillStyle=colors[b.r]; ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(b.x,b.y,bw,bh,5); else ctx.rect(b.x,b.y,bw,bh); ctx.fill(); if(b.hp<b.maxhp){ ctx.strokeStyle="rgba(40,20,5,.45)"; ctx.lineWidth=1.6; ctx.beginPath(); ctx.moveTo(b.x+8,b.y+3); ctx.lineTo(b.x+bw/2,b.y+bh-3); ctx.lineTo(b.x+bw-8,b.y+3); if(b.hp===1){ ctx.moveTo(b.x+bw/2,b.y+2); ctx.lineTo(b.x+bw/2+6,b.y+bh-2); } ctx.stroke(); } }
     ctx.fillStyle="#503a26"; ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(px,H-24,90,12,6); else ctx.rect(px,H-24,90,12); ctx.fill();
     ctx.fillStyle="#c96f4a"; ctx.beginPath(); ctx.arc(bx,by,9,0,7); ctx.fill();
     raf=requestAnimationFrame(step);
   }
+  cv._bk={ state:()=>({vx:vx,vy:vy,spd:spd,score:score,lives:lives}), bricks:()=>bricks, setBall:(x,y,nvx,nvy)=>{ bx=x; by=y; vx=nvx; vy=nvy; }, setPaddle:(x)=>{ px=x; } };
   raf=requestAnimationFrame(step);
   return ()=>{ dead=true; cancelAnimationFrame(raf); };
 }
@@ -1886,7 +1887,7 @@ function gameBlockStacker(host,api){
   }
   function makeFalling(cx){
     const t=TYPES[seq[dropIdx]];
-    return {x:cx-t.w/2,y:-t.h-4,w:t.w,h:t.h,c:t.c,vy:70,vx:0,state:"falling",on:null};
+    return {x:cx-t.w/2,y:-t.h-4,w:t.w,h:t.h,c:t.c,vy:70,vx:0,state:"falling",on:null,pvx:0,accel:0};
   }
   function tipOff(b){
     b.state="falling"; b.on=null; b.vy=0;
@@ -1903,40 +1904,40 @@ function gameBlockStacker(host,api){
     api.finish("You stacked all 12 blocks on try "+tryN+"! 🧱🏆");
   }
   function step(dt){
-    // board movement toward target (velocity capped, acceleration capped — this is what throws the stack)
-    const desired=Math.max(-720,Math.min(720,(target-board.cx)*9));
-    const dv=desired-board.vx, maxDv=7000*dt;
-    board.prevVx=board.vx;
-    board.vx+=Math.max(-maxDv,Math.min(maxDv,dv));
-    board.accel=dt>0?(board.vx-board.prevVx)/dt:0;
-    board.cx+=board.vx*dt;
-    if(board.cx<BOARD_W/2+4){ board.cx=BOARD_W/2+4; board.vx=0; }
-    if(board.cx>W-BOARD_W/2-4){ board.cx=W-BOARD_W/2-4; board.vx=0; }
+    // board follows the target directly (a finger on the panel); velocity and
+    // acceleration are measured from the actual movement — that is what throws the stack
+    const prevCx=board.cx, prevVxS=board.vx;
+    board.cx=Math.max(BOARD_W/2+4, Math.min(W-BOARD_W/2-4, target));
+    const rawVx=dt>0?(board.cx-prevCx)/dt:0;
+    board.vx=prevVxS+(rawVx-prevVxS)*0.4;
+    board.accel=dt>0?Math.max(-6000,Math.min(6000,(board.vx-prevVxS)/dt)):0;
     // stacked blocks ride their support, lowest first
     const sorted=stacked.filter(b=>b.state==="stacked").sort((a,b)=>b.y-a.y);
     for(const b of sorted){
       if(b.state!=="stacked") continue;
       if(b.on!=="board"&&(!b.on||b.on.state!=="stacked")){ tipOff(b); continue; }
-      const s = b.on==="board" ? {top:BOARD_TOP,left:board.cx-BOARD_W/2,right:board.cx+BOARD_W/2,vx:board.vx,level:0}
-                               : {top:b.on.y,left:b.on.x,right:b.on.x+b.on.w,vx:b.on.vx,level:(b.on.level||0)+1};
+      const s = b.on==="board" ? {top:BOARD_TOP,left:board.cx-BOARD_W/2,right:board.cx+BOARD_W/2,vx:board.vx,accel:board.accel,level:0}
+                               : {top:b.on.y,left:b.on.x,right:b.on.x+b.on.w,vx:b.on.vx,accel:b.on.accel||0,level:(b.on.level||0)+1};
       b.level=s.level;
-      const cap=Math.max(500,2300-230*b.level);
+      // inertia throw: when the support accelerates, the block is thrown the other way — worse higher up the tower
+      b.vx-=s.accel*(0.30+0.09*b.level)*dt;
+      const cap=Math.max(500,2200-220*b.level);
       const dvv=s.vx-b.vx, maxC=cap*dt;
       b.vx+=Math.max(-maxC,Math.min(maxC,dvv));
+      b.accel=dt>0?(b.vx-(b.pvx||0))/dt:0; b.pvx=b.vx;
       b.x+=b.vx*dt;
       b.y=s.top-b.h;
       const bcx=b.x+b.w/2;
       if(bcx<s.left-b.w*0.22||bcx>s.right+b.w*0.22){ tipOff(b); gameTone(120,0.15); }
     }
     // whole-tower lean: shed the top block when the stack's centre strays too far
-    shedCd-=dt;
     const st=stacked.filter(b=>b.state==="stacked");
-    if(st.length>1&&shedCd<=0){
+    if(st.length>1){
       let mx=0,mm=0; for(const b of st){ const m=b.w*b.h; mx+=(b.x+b.w/2)*m; mm+=m; }
       const comX=mx/mm;
       if(Math.abs(comX-board.cx)>86){
         let top=st[0]; for(const b of st){ if(b.y<top.y) top=b; }
-        tipOff(top); shedCd=0.6; gameTone(120,0.15);
+        tipOff(top); gameTone(120,0.15);
       }
     }
     // falling blocks (the live drop, plus anything shed)
