@@ -970,7 +970,7 @@ function renderCardBox(){
 }
 window.editCard=id=>{
   const c=cards.find(x=>x.id===id)||{title:"",category:currentCat==="all"?"todo":currentCat,room:"",minutes:15,cadence:"once",notes:"",day:null,dueDate:"",monthWeek:null,active:true};
-  window._rotSel=(c.rotate||[]).slice(); window._rotCard=c.id?c:null; window._whoSel=(c.whoAll&&c.whoAll.length)?c.whoAll.slice():(c.who?[c.who]:[]);
+  window._rotSel=(c.rotate||[]).slice(); window._rotCard=c.id?c:null; window._whoSel=(c.whoAll&&c.whoAll.length)?c.whoAll.slice():(c.who?[c.who]:[]); window._rotWasOn=!!(c.rotate&&c.rotate.length);
   if(c.groupId){ const sib=cards.filter(x=>x.groupId===c.groupId&&x.who).map(x=>x.who); if(sib.length) window._whoSel=sib; }
   { const _fo=fam().map(m=>m.id); window._whoSel.sort((a,b)=>_fo.indexOf(a)-_fo.indexOf(b)); }
   if(c.id&&c.category==="todo") return editTodo(id);
@@ -2178,6 +2178,12 @@ window.rotToggle=()=>{
   const row=$("f-rotrow");
   const rowHidden=!!(row&&row.style.display==="none");
   const on=!!(cb&&cb.checked)&&!rowHidden;
+  // Keep the people when switching between Belongs-to and Rotating: ticking
+  // Rotate starts the turn order from whoever is already picked, and
+  // unticking Rotate hands those people back to the Belongs-to list.
+  if(on&&!window._rotWasOn){ if(!(window._rotSel||[]).length&&(window._whoSel||[]).length) window._rotSel=window._whoSel.slice(); }
+  if(!on&&window._rotWasOn){ if((window._rotSel||[]).length){ window._whoSel=window._rotSel.slice(); if($("f-who")) renderWhoList(); } }
+  window._rotWasOn=on;
   const list=$("f-rotlist");
   if(list){ list.style.display=on?"":"none"; if(on) renderRotList(); }
   const hint=$("f-rotwho");
@@ -2536,7 +2542,7 @@ function renderWeek(){
 window.addCardForDay=k=>openModalForNew({category:"basicweek",day:k,cadence:"weekly"});
 function openModalForNew(preset){
   window._preset=preset||{};
-  window._rotSel=[]; window._rotCard=null; window._whoSel=[];
+  window._rotSel=[]; window._rotCard=null; window._whoSel=[]; window._rotWasOn=false;
   const defCat=(typeof currentCat!=="undefined"&&currentCat&&currentCat!=="all"&&currentCat!=="todo")?currentCat:"basicweek";
   const c=Object.assign({title:"",category:defCat,room:"",minutes:15,cadence:"once",notes:"",day:null,dueDate:"",monthWeek:null,active:true},preset||{}); if(c.category==="zones"||c.category==="menus") c.category="basicweek"; if(c.category==="day"&&!c.dueDate) c.dueDate=todayStr();
   openModal('<h2>New card</h2>'
