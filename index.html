@@ -2181,20 +2181,31 @@ window.rotToggle=()=>{
   // Rotating is just a switch on the Belongs-to picks: it needs at least two
   // people, and the turn order is the order they're listed in.
   if(on&&(window._whoSel||[]).length<2){ cb.checked=false; on=false; toast("Pick at least two people first, then turn on Rotating."); }
-  if(on) window._rotSel=(window._whoSel||[]).slice();
+  if(on){ const cur=(window._rotSel||[]).filter(id=>(window._whoSel||[]).indexOf(id)>=0); for(const id of (window._whoSel||[])) if(cur.indexOf(id)<0) cur.push(id); window._rotSel=cur; }
   const list=$("f-rotlist"); if(list) list.style.display="none";
   const hint=$("f-rotwho"); if(hint) hint.style.display="none";
   const who=$("f-who");
   if(who){ const cat=($("f-cat")&&$("f-cat").value)||""; const hide=cat==="anytime"; who.style.display=hide?"none":""; const lb=who.previousElementSibling; if(lb&&lb.tagName==="LABEL") lb.style.display=hide?"none":""; renderWhoList(); }
 };
+window.rotMove=(id,dir)=>{
+  const sel=(window._rotSel||[]).slice(); const i=sel.indexOf(id); if(i<0) return;
+  const j=i+dir; if(j<0||j>=sel.length) return;
+  const t=sel[i]; sel[i]=sel[j]; sel[j]=t; window._rotSel=sel;
+  renderWhoList();
+};
 function renderWhoList(){
   const el=$("f-who"); if(!el) return;
   const sel=window._whoSel||[];
-  const names=sel.map(id=>{ const m=memberById(id); return m?m.name:"?"; });
   const ro=!!($("f-rotate")&&$("f-rotate").checked);
-  const note=ro?(sel.length>=2?("🔄 Takes turns: "+names.join(" → ")):("Pick at least two people for the rotation"))
-    :(sel.length?("Belongs to: "+names.join(" + ")+(sel.length>=2?" — each gets their own copy to check off":"")):"Everyone — tick names to give this card to specific people");
-  el.innerHTML=fam().map(m=>'<label class="disp-member"><input type="checkbox" data-whomem="'+m.id+'"'+(sel.indexOf(m.id)>=0?" checked":"")+' onchange="whoPick(this)" style="width:22px;height:22px;flex:none"> '+esc(m.name)+'</label>').join("")
+  const rotSel=(window._rotSel||[]).filter(id=>memberById(id));
+  const names=(ro&&rotSel.length?rotSel:sel).map(id=>{ const m=memberById(id); return m?m.name:"?"; });
+  const note=ro?(sel.length>=2?("🔄 Takes turns: "+names.join(" → ")+" — use ▲▼ to set the order"):("Pick at least two people for the rotation"))
+    :(sel.length?("Belongs to: "+sel.map(id=>{ const m=memberById(id); return m?m.name:"?"; }).join(" + ")+(sel.length>=2?" — each gets their own copy to check off":"")):"Everyone — tick names to give this card to specific people");
+  const order=ro?(rotSel.concat(fam().map(m=>m.id).filter(id=>sel.indexOf(id)<0))):fam().map(m=>m.id);
+  el.innerHTML=order.map(id=>{ const m=memberById(id); if(!m) return ""; const picked=sel.indexOf(id)>=0; const pos=rotSel.indexOf(id);
+    return '<label class="disp-member"><input type="checkbox" data-whomem="'+m.id+'"'+(picked?" checked":"")+' onchange="whoPick(this)" style="width:22px;height:22px;flex:none"> '+esc(m.name)
+      +(ro&&picked?(' <span class="progress-note">· turn '+(pos+1)+'</span> <button type="button" class="iconbtn" onclick="event.preventDefault();event.stopPropagation();rotMove(\''+m.id+'\',-1)"'+(pos<=0?' disabled':'')+'>▲</button><button type="button" class="iconbtn" onclick="event.preventDefault();event.stopPropagation();rotMove(\''+m.id+'\',1)"'+(pos>=rotSel.length-1?' disabled':'')+'>▼</button>'):"")
+      +'</label>'; }).join("")
     +'<div class="progress-note" style="margin:.2rem 0 0 .1rem">'+note+'</div>';
 }
 window.whoPick=el=>{
