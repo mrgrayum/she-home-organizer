@@ -79,6 +79,7 @@ label{font-size:.85rem; font-weight:600; color:var(--ink-soft); display:block; m
 .bcol-bar>div{height:100%;background:var(--sage);border-radius:99px;transition:width .3s;}
 .broutine{border-top:1px solid var(--line);margin-top:.35rem;}
 .broute-head{display:flex;align-items:center;gap:.45rem;min-height:44px;cursor:pointer;}
+.stepbar{display:flex;gap:3px;margin-top:.35rem}.stepbar span{flex:1;height:6px;border-radius:3px;background:#e7ddc9}.stepbar span.on{background:#5d8a72}
 .broute-head .chev{color:var(--ink-soft);font-size:.8rem;width:1em;flex:none;}
 .broute-head .progress-note{margin-left:auto;}
 .broute-steps{padding-bottom:.2rem;}
@@ -789,7 +790,6 @@ function dayCards(){
 function onDeck(){ return dayCards().filter(c=>!isDoneToday(c)); }
 function cardMeta(c, noMin){
   const bits=[];
-  if(c.steps&&c.steps.length) bits.push(c.steps.length+" steps");
   if(c.room) bits.push(c.room);
   bits.push(CATS[c.category]||c.category);
   if(c.category==="day" && c.dueDate) bits.push(fmtDay(c.dueDate));
@@ -1130,7 +1130,7 @@ window.saveNewRoutine=async ()=>{
 function boardRow(c){
   return '<div class="taskrow" onmousedown="lpStart(\''+c.id+'\')" onmouseup="lpEnd()" onmouseleave="lpEnd()" ontouchstart="lpStart(\''+c.id+'\')" ontouchend="lpEnd()" ontouchmove="lpEnd()" oncontextmenu="return false">'
     +'<button class="check" onclick="doDone(\''+c.id+'\')" onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()"></button>'
-    +'<div class="tt" onclick="rowEdit(\''+c.id+'\')"><b>'+esc(c.title)+'</b><div class="progress-note">'+esc(cardMeta(c,true))+'</div>'+(rotNote(c)?'<div class="progress-note">'+esc(rotNote(c))+'</div>':"")+'</div>'
+    +'<div class="tt" onclick="rowEdit(\''+c.id+'\')"><b>'+esc(c.title)+'</b><div class="progress-note">'+esc(cardMeta(c,true))+'</div>'+'</div>'
     +'<span class="minutes">'+(c.minutes?c.minutes+"m":"")+'</span></div>';
 }
 function routineStepsHtml(rid){
@@ -1186,14 +1186,14 @@ function cardStepsHtml(c){
 }
 window._cardOpen=window._cardOpen||{};
 window.toggleCardSteps=id=>{ window._cardOpen[id]=!window._cardOpen[id]; render(); };
+function stepBarHtml(c){ const ch=stepChecks(c.id); return '<div class="stepbar">'+c.steps.map((s,i)=>'<span class="'+(ch.indexOf(i)>=0?"on":"")+'"></span>').join("")+'</div>'; }
 function steppedCardHtml(c, opts){
   opts=opts||{};
   const left=stepsLeft(c), open=!!window._cardOpen[c.id];
   const lp=opts.disp?"":' onmousedown="lpStart(\''+c.id+'\')" onmouseup="lpEnd()" onmouseleave="lpEnd()" ontouchstart="lpStart(\''+c.id+'\')" ontouchend="lpEnd()" ontouchmove="lpEnd()" oncontextmenu="return false"';
   return '<div class="broutine"><div class="broute-head" onclick="toggleCardSteps(\''+c.id+'\')"'+lp+'>'
     +'<span class="chev">'+(open?"\u25be":"\u25b8")+'</span>'
-    +'<div class="tt"><b>'+esc(c.title)+'</b>'+(opts.disp?"":whoTags(c))+'<div class="progress-note">'+esc(cardMeta(c,true))+'</div>'+(rotNote(c)?'<div class="progress-note">'+esc(rotNote(c))+'</div>':"")+'</div>'
-    +'<span class="progress-note">'+(left?left+" left":"done \u2728")+'</span></div>'
+    +'<div class="tt"><b>'+esc(c.title)+'</b>'+(opts.disp?"":whoTags(c))+'<div class="progress-note">'+esc(cardMeta(c,true))+'</div>'+stepBarHtml(c)+'</div></div>'
     +(open?'<div class="broute-steps">'+cardStepsHtml(c)+(c.notes?'<div class="progress-note" style="padding:.35rem .2rem 0">'+esc(c.notes)+'</div>':"")+'</div>':"")
     +'</div>';
 }
@@ -2380,7 +2380,7 @@ window.cardPeek=id=>{
 function displayRow(c, mid){
   return '<div class="taskrow drow">'
     +'<button class="check" onclick="window._tapMid=\''+(mid||"")+'\';doDone(\''+c.id+'\')"></button>'
-    +'<div class="tt" onclick="cardPeek(\''+c.id+'\')"><b>'+esc(c.title)+'</b>'+(c.room?'<div class="progress-note">'+esc(c.room)+'</div>':"")+(rotNote(c)?'<div class="progress-note">'+esc(rotNote(c))+'</div>':"")+'</div>'
+    +'<div class="tt" onclick="cardPeek(\''+c.id+'\')"><b>'+esc(c.title)+'</b>'+(c.room?'<div class="progress-note">'+esc(c.room)+'</div>':"")+'</div>'
     +'<span class="minutes">'+(c.minutes?c.minutes+"m":"")+'</span><span class="peek-arrow">\u203A</span></div>';
 }
 function celebSound(){
