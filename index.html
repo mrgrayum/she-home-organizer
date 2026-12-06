@@ -1195,7 +1195,7 @@ function steppedCardHtml(c, opts){
   return '<div class="broutine"><div class="broute-head" onclick="toggleCardSteps(\''+c.id+'\')"'+lp+'>'
     +'<span class="chev">'+(open?"\u25be":"\u25b8")+'</span>'
     +'<div class="tt"><b>'+esc(c.title)+'</b>'+(opts.disp?"":whoTags(c))+stepBarHtml(c)+'</div></div>'
-    +(open?'<div class="broute-steps"><div class="progress-note" style="padding:.15rem .2rem .3rem">'+esc(cardMeta(c))+(rotNote(c)?' · '+esc(rotNote(c)):"")+'</div>'+cardStepsHtml(c)+(c.notes?'<div class="progress-note" style="padding:.35rem .2rem 0">'+esc(c.notes)+'</div>':"")+'</div>':"")
+    +(open?'<div class="broute-steps">'+cardStepsHtml(c)+(c.notes?'<div class="progress-note" style="padding:.35rem .2rem 0">'+esc(c.notes)+'</div>':"")+'</div>':"")
     +'</div>';
 }
 
