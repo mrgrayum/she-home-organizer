@@ -970,7 +970,7 @@ function renderCardBox(){
 }
 window.editCard=id=>{
   const c=cards.find(x=>x.id===id)||{title:"",category:currentCat==="all"?"todo":currentCat,room:"",minutes:15,cadence:"once",notes:"",day:null,dueDate:"",monthWeek:null,active:true};
-  window._rotSel=(c.rotate||[]).slice(); window._rotCard=c.id?c:null; window._whoSel=(c.whoAll&&c.whoAll.length)?c.whoAll.slice():(c.who?[c.who]:[]); window._rotWasOn=!!(c.rotate&&c.rotate.length);
+  window._rotSel=(c.rotate||[]).slice(); window._rotCard=c.id?c:null; window._whoSel=(c.rotate&&c.rotate.length)?(c.rotate||[]).slice():((c.whoAll&&c.whoAll.length)?c.whoAll.slice():(c.who?[c.who]:[]));
   if(c.groupId){ const sib=cards.filter(x=>x.groupId===c.groupId&&x.who).map(x=>x.who); if(sib.length) window._whoSel=sib; }
   { const _fo=fam().map(m=>m.id); window._whoSel.sort((a,b)=>_fo.indexOf(a)-_fo.indexOf(b)); }
   if(c.id&&c.category==="todo") return editTodo(id);
@@ -2177,25 +2177,25 @@ window.rotToggle=()=>{
   const cb=$("f-rotate");
   const row=$("f-rotrow");
   const rowHidden=!!(row&&row.style.display==="none");
-  const on=!!(cb&&cb.checked)&&!rowHidden;
-  // Keep the people when switching between Belongs-to and Rotating: ticking
-  // Rotate starts the turn order from whoever is already picked, and
-  // unticking Rotate hands those people back to the Belongs-to list.
-  if(on&&!window._rotWasOn){ if(!(window._rotSel||[]).length&&(window._whoSel||[]).length) window._rotSel=window._whoSel.slice(); }
-  if(!on&&window._rotWasOn){ if((window._rotSel||[]).length){ window._whoSel=window._rotSel.slice(); if($("f-who")) renderWhoList(); } }
-  window._rotWasOn=on;
-  const list=$("f-rotlist");
-  if(list){ list.style.display=on?"":"none"; if(on) renderRotList(); }
-  const hint=$("f-rotwho");
-  if(hint){ hint.style.display=on?"":"none"; if(on) updateRotWho(); }
+  let on=!!(cb&&cb.checked)&&!rowHidden;
+  // Rotating is just a switch on the Belongs-to picks: it needs at least two
+  // people, and the turn order is the order they're listed in.
+  if(on&&(window._whoSel||[]).length<2){ cb.checked=false; on=false; toast("Pick at least two people first, then turn on Rotating."); }
+  if(on) window._rotSel=(window._whoSel||[]).slice();
+  const list=$("f-rotlist"); if(list) list.style.display="none";
+  const hint=$("f-rotwho"); if(hint) hint.style.display="none";
   const who=$("f-who");
-  if(who){ const cat=($("f-cat")&&$("f-cat").value)||""; const hide=on||cat==="anytime"; who.style.display=hide?"none":""; const lb=who.previousElementSibling; if(lb&&lb.tagName==="LABEL") lb.style.display=hide?"none":""; }
+  if(who){ const cat=($("f-cat")&&$("f-cat").value)||""; const hide=cat==="anytime"; who.style.display=hide?"none":""; const lb=who.previousElementSibling; if(lb&&lb.tagName==="LABEL") lb.style.display=hide?"none":""; renderWhoList(); }
 };
 function renderWhoList(){
   const el=$("f-who"); if(!el) return;
   const sel=window._whoSel||[];
+  const names=sel.map(id=>{ const m=memberById(id); return m?m.name:"?"; });
+  const ro=!!($("f-rotate")&&$("f-rotate").checked);
+  const note=ro?(sel.length>=2?("🔄 Takes turns: "+names.join(" → ")):("Pick at least two people for the rotation"))
+    :(sel.length?("Belongs to: "+names.join(" + ")+(sel.length>=2?" — each gets their own copy to check off":"")):"Everyone — tick names to give this card to specific people");
   el.innerHTML=fam().map(m=>'<label class="disp-member"><input type="checkbox" data-whomem="'+m.id+'"'+(sel.indexOf(m.id)>=0?" checked":"")+' onchange="whoPick(this)" style="width:22px;height:22px;flex:none"> '+esc(m.name)+'</label>').join("")
-    +'<div class="progress-note" style="margin:.2rem 0 0 .1rem">'+(sel.length?("Belongs to: "+sel.map(id=>{ const m=memberById(id); return m?m.name:"?"; }).join(" + ")+(sel.length>=2?" — each gets their own copy to check off":"")):"Everyone — tick names to give this card to specific people")+'</div>';
+    +'<div class="progress-note" style="margin:.2rem 0 0 .1rem">'+note+'</div>';
 }
 window.whoPick=el=>{
   const id=el.getAttribute("data-whomem");
@@ -2204,7 +2204,7 @@ window.whoPick=el=>{
   else window._whoSel=window._whoSel.filter(x=>x!==id);
   const order=fam().map(m=>m.id);
   window._whoSel.sort((a,b)=>order.indexOf(a)-order.indexOf(b));
-  renderWhoList();
+  rotToggle();
 };
 function renderRotList(){
   const list=$("f-rotlist"); if(!list) return;
@@ -2542,7 +2542,7 @@ function renderWeek(){
 window.addCardForDay=k=>openModalForNew({category:"basicweek",day:k,cadence:"weekly"});
 function openModalForNew(preset){
   window._preset=preset||{};
-  window._rotSel=[]; window._rotCard=null; window._whoSel=[]; window._rotWasOn=false;
+  window._rotSel=[]; window._rotCard=null; window._whoSel=[];
   const defCat=(typeof currentCat!=="undefined"&&currentCat&&currentCat!=="all"&&currentCat!=="todo")?currentCat:"basicweek";
   const c=Object.assign({title:"",category:defCat,room:"",minutes:15,cadence:"once",notes:"",day:null,dueDate:"",monthWeek:null,active:true},preset||{}); if(c.category==="zones"||c.category==="menus") c.category="basicweek"; if(c.category==="day"&&!c.dueDate) c.dueDate=todayStr();
   openModal('<h2>New card</h2>'
