@@ -1237,10 +1237,10 @@ function closeGameOverlay(){
   const ov=gameOverlayEl(); if(ov){ ov.classList.remove("show"); ov.innerHTML=""; }
   window._gameActive=false;
 }
-window.gamePlay=()=>{
+window.gamePlay=(forced)=>{
   clearTimeout(window._inviteTimer);
   const inv=window._gameQueue[0]; const m=inv?memberById(inv.mid):null;
-  const g=GAMES[Math.floor(Math.random()*GAMES.length)];
+  const g=(forced&&forced.start)?forced:GAMES[Math.floor(Math.random()*GAMES.length)];
   const ov=gameOverlayEl(); if(!ov) return;
   ov.innerHTML='<div class="game-card"><div class="game-head"><b>'+g.title+'</b><span class="progress-note">'+(m?esc(m.name):"")+'</span><button class="iconbtn game-x" onclick="gameClose()" title="Close game">✕</button></div>'
     +'<div class="game-timebar"><div id="game-timefill"></div></div><div id="game-host"></div></div>';
@@ -1256,6 +1256,19 @@ window.gamePlay=()=>{
     if(left<=0) gameFinish("Time's up! Great playing. ⏰");
   },250);
 };
+// Direct game launcher for testing and demos: open ?game=<id> (e.g. ?game=blockstacker)
+// or call gameLaunch('<id>') — starts that game immediately, no card check-off needed.
+window.gameLaunch=(id)=>{
+  const g=GAMES.find(x=>x.id===id); if(!g) return;
+  if(window._gameActive) return;
+  window._gameQueue=window._gameQueue||[];
+  window._gameQueue.unshift({mid:null,kind:"direct"});
+  window._gameActive=true;
+  gamePlay(g);
+};
+try{ const gp=new URLSearchParams(location.search).get("game");
+  if(gp) setTimeout(()=>{ if(GAMES.some(g=>g.id===gp)) gameLaunch(gp); },1200);
+}catch(e){}
 function gameFinish(txt){
   if(window._gameTeardown){ try{ window._gameTeardown(); }catch(e){} window._gameTeardown=null; }
   clearInterval(window._gameCapTimer); window._gameCapTimer=null;
