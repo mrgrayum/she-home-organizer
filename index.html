@@ -243,6 +243,26 @@ body.display-mode .broutine{background:rgba(255,253,247,.75);border:1px solid rg
 .rps-reveal{text-align:center; font-size:1.55rem; font-weight:700; color:#503a26; min-height:2.6em; display:flex; align-items:center; justify-content:center; padding:0 .5rem;}
 .rps-row{display:flex; gap:.8rem; justify-content:center;}
 .rps-btn{font-size:2.9rem; width:6.2rem; height:6.2rem; border-radius:18px; border:1px solid rgba(80,58,38,.3); background:linear-gradient(180deg,#fdf6e9,#f7e8d2); cursor:pointer; line-height:1;}
+.cr-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; max-width:520px; margin:0 auto;}
+.cr-hole{height:104px; border-radius:16px; background:linear-gradient(180deg,#f3e7cd,#e2d0a8); border:1px solid rgba(80,58,38,.18); display:flex; align-items:flex-end; justify-content:center; overflow:hidden;}
+.cr-pop{font-size:3rem; background:none; border:none; cursor:pointer; line-height:1; padding:0 0 8px; animation:crUp .15s ease;}
+@keyframes crUp{from{transform:translateY(45%);} to{transform:translateY(0);}}
+.td-grid{display:grid; grid-template-columns:repeat(5,1fr); gap:8px; max-width:400px; margin:0 auto;}
+.td-cell{aspect-ratio:1; font-size:1.6rem; border-radius:10px; border:1px solid rgba(80,58,38,.35); background:#b08954; color:#fff8ea; cursor:pointer; line-height:1;}
+.td-cell.dug{background:#e7d7b8; color:#a08b62;}
+.td-cell.found{background:#ffe9a8;}
+.td-cell.reveal{background:#f3e2b3;}
+.td-cell:disabled{cursor:default; opacity:1;}
+.ct-word{font-size:3.4rem; font-weight:900; text-align:center; min-height:1.25em; letter-spacing:.04em;}
+.ct-bar{height:10px; background:#e7ddc9; border-radius:6px; max-width:420px; margin:.4rem auto .8rem; overflow:hidden;}
+#ct-fill{height:100%; background:#c96f4a; width:100%;}
+.ct-row{display:flex; gap:.6rem; justify-content:center; flex-wrap:wrap;}
+.ct-btn{color:#fff; font-weight:800; font-size:1.15rem; padding:.85rem 1.1rem; border-radius:12px; border:none; cursor:pointer; min-width:6.6rem; text-shadow:0 1px 2px rgba(0,0,0,.35);}
+.tk-row{display:flex; gap:1rem; align-items:center; justify-content:center; flex-wrap:wrap; margin-top:.55rem;}
+.tk-ctl{display:flex; align-items:center; gap:.45rem; font-weight:700; color:#503a26;}
+.tk-ctl input[type=range]{width:130px;}
+.tk-fire{font-size:1.25rem; font-weight:800; padding:.7rem 1.9rem; border-radius:12px; border:none; background:linear-gradient(180deg,#e07856,#c9502e); color:#fff; cursor:pointer;}
+.tk-fire:disabled{opacity:.45; cursor:default;}
 
 .tw-tower{display:flex; flex-direction:column; gap:3px; max-width:320px; margin:0 auto;}
 .tw-row{height:13px; border-radius:4px; background:#e7dcc8; border:1px solid rgba(80,58,38,.18);}
@@ -2063,7 +2083,213 @@ function gameBlockStacker(host,api){
   const iv=setInterval(()=>{ if(dead) return; step(1/60); draw(); },16); ints.push(iv);
   return ()=>{ dead=true; window.removeEventListener("keydown",bsKeys); timers.forEach(clearTimeout); ints.forEach(clearInterval); };
 }
-const GAMES=[{id:"breakout",title:"🧱 Breakout",start:gameBreakout},{id:"startap",title:"⭐ Star Tap",start:gameStarTap},{id:"hangman",title:"🔤 Hangman",start:gameHangman},{id:"memory",title:"🧠 Memory Match",start:gameMemory},{id:"shell",title:"👀 Shell Game",start:gameShell},{id:"gifthunt",title:"🎁 Gift Card Hunt",start:gameGiftHunt},{id:"catchstars",title:"⭐ Catch the Stars",start:gameCatchStars},{id:"reaction",title:"🚀 Reaction Rocket",start:gameReaction},{id:"simon",title:"🎵 Simon Echo",start:gameSimon},{id:"quickcount",title:"🔢 Quick Count",start:gameQuickCount},{id:"rps",title:"✊ Rock Paper Scissors",start:gameRPS},{id:"tower",title:"🗼 LED Tower",start:gameTower},{id:"linerider",title:"🛷 Line Rider",start:gameLineRider},{id:"blockstacker",title:"🧱 Block Stacker",start:gameBlockStacker}];
+function gameCritters(host,api){
+  host.innerHTML='<div class="game-status" id="cr-status"></div><div class="cr-grid" id="cr-grid"></div>';
+  const grid=host.querySelector("#cr-grid"), status=host.querySelector("#cr-status");
+  let score=0, caught=0, secs=45, dead=false; const timers=[]; const holes=[];
+  for(let i=0;i<9;i++){ const h=document.createElement("div"); h.className="cr-hole"; grid.appendChild(h); holes.push(h); }
+  function upd(){ status.textContent="🐹 "+caught+" caught · ⭐ "+score+" · "+secs+"s left"; }
+  function pop(){
+    if(dead) return;
+    const free=holes.filter(h=>!h.firstChild);
+    if(!free.length){ timers.push(setTimeout(pop,180)); return; }
+    const hole=free[Math.floor(Math.random()*free.length)];
+    const isCat=Math.random()<0.15;
+    const b=document.createElement("button"); b.type="button"; b.className="cr-pop"; b.textContent=isCat?"🐱":"🐹";
+    const stay=Math.max(480,1050-(45-secs)*14);
+    const kill=setTimeout(()=>{ b.remove(); },stay); timers.push(kill);
+    b.onclick=()=>{ clearTimeout(kill); b.remove();
+      if(isCat){ score=Math.max(0,score-5); gameTone(233,0.2,"sawtooth"); status.textContent="That's the cat! −5 points"; timers.push(setTimeout(()=>{ if(!dead) upd(); },800)); }
+      else { caught++; score+=2; gameTone(950+Math.random()*400,0.08); upd(); } };
+    hole.appendChild(b);
+    const gap=Math.max(260,720-(45-secs)*13);
+    timers.push(setTimeout(pop,gap));
+  }
+  upd(); timers.push(setTimeout(pop,300)); timers.push(setTimeout(pop,680));
+  const iv=setInterval(()=>{ if(dead) return; secs--; if(secs<=0){ dead=true; clearInterval(iv); timers.forEach(clearTimeout); api.finish("You caught "+caught+" critter"+(caught===1?"":"s")+" for "+score+" points!"); } else upd(); },1000);
+  return ()=>{ dead=true; clearInterval(iv); timers.forEach(clearTimeout); };
+}
+function gameTreasure(host,api){
+  host.innerHTML='<div class="game-status" id="td-status"></div><div class="td-grid" id="td-grid"></div><div class="game-status" id="td-hint" style="min-height:1.4em"></div>';
+  const grid=host.querySelector("#td-grid"), status=host.querySelector("#td-status"), hint=host.querySelector("#td-hint");
+  const stars=new Set(); while(stars.size<5) stars.add(Math.floor(Math.random()*25));
+  const foundSet=new Set();
+  let digs=12, found=0, dead=false; const timers=[];
+  function upd(){ status.textContent="⛏️ "+digs+" digs left · ⭐ "+found+" of 5 stars found"; }
+  for(let i=0;i<25;i++){ const b=document.createElement("button"); b.type="button"; b.className="td-cell"; b.textContent="";
+    b.onclick=()=>{ if(dead||b.disabled) return; b.disabled=true; digs--;
+      if(stars.has(i)){ found++; foundSet.add(i); b.classList.add("found"); b.textContent="⭐"; gameTone(1175,0.15); hint.textContent="⭐ You found one!"; }
+      else { b.classList.add("dug"); b.textContent="·"; gameTone(330,0.08);
+        let best=99; stars.forEach(s=>{ if(foundSet.has(s)) return; const d=Math.max(Math.abs(s%5-i%5),Math.abs(Math.floor(s/5)-Math.floor(i/5))); if(d<best) best=d; });
+        hint.textContent= best<=1?"🔥 Burning hot!":best===2?"😅 Warm":best===3?"🥶 Cold":"🧊 Freezing";
+      }
+      upd();
+      if(found>=5){ dead=true; timers.push(setTimeout(()=>api.finish("You found all 5 stars with "+digs+" digs to spare! 🗺️"),500)); }
+      else if(digs<=0){ dead=true; grid.querySelectorAll(".td-cell").forEach((c,j)=>{ if(stars.has(j)&&!foundSet.has(j)){ c.textContent="⭐"; c.classList.add("reveal"); } });
+        timers.push(setTimeout(()=>api.finish("Out of digs — you found "+found+" of 5 stars! 🗺️"),1100)); }
+    };
+    grid.appendChild(b); }
+  upd();
+  return ()=>{ dead=true; timers.forEach(clearTimeout); };
+}
+const CT_COLORS=[{n:"RED",c:"#d23b2e"},{n:"BLUE",c:"#2e6fd2"},{n:"GREEN",c:"#2f9e44"},{n:"YELLOW",c:"#e0a100"}];
+function gameColorTrick(host,api){
+  host.innerHTML='<div class="game-status" id="ct-status"></div><div class="ct-word" id="ct-word"></div><div class="ct-bar"><div id="ct-fill"></div></div><div class="ct-row" id="ct-row"></div>';
+  const status=host.querySelector("#ct-status"), wordEl=host.querySelector("#ct-word"), fill=host.querySelector("#ct-fill"), row=host.querySelector("#ct-row");
+  let round=0, score=0, dead=false, busy=false, inkIdx=-1, left=4000; const timers=[];
+  CT_COLORS.forEach((col,idx)=>{ const b=document.createElement("button"); b.type="button"; b.className="ct-btn"; b.textContent=col.n; b.style.background=col.c;
+    b.addEventListener("click",()=>pick(idx)); row.appendChild(b); });
+  function next(){
+    if(dead) return;
+    if(round>=10){ dead=true; clearInterval(iv); api.finish("You got "+score+" of 10 right! 🎨"); return; }
+    busy=false;
+    let w=Math.floor(Math.random()*4); inkIdx=Math.floor(Math.random()*4);
+    if(inkIdx===w) inkIdx=(inkIdx+1+Math.floor(Math.random()*3))%4;
+    wordEl.textContent=CT_COLORS[w].n; wordEl.style.color=CT_COLORS[inkIdx].c;
+    left=4000; fill.style.width="100%";
+    status.textContent="Round "+(round+1)+" of 10 · ⭐ "+score+" — tap the color of the LETTERS!";
+  }
+  function pick(idx){
+    if(dead||busy) return; busy=true;
+    if(idx===inkIdx){ score++; gameTone(1175,0.12); } else { gameTone(233,0.18,"sawtooth"); }
+    round++; timers.push(setTimeout(next,380));
+  }
+  const iv=setInterval(()=>{ if(dead||busy) return; left-=50; fill.style.width=Math.max(0,left/40)+"%";
+    if(left<=0){ busy=true; gameTone(233,0.18,"sawtooth"); round++; timers.push(setTimeout(next,380)); } },50);
+  next();
+  return ()=>{ dead=true; clearInterval(iv); timers.forEach(clearTimeout); };
+}
+function gameMaze(host,api){
+  host.innerHTML='<div class="game-status" id="mz-status"></div><canvas id="mz-cv" width="550" height="400" class="game-canvas"></canvas><p class="progress-note" style="text-align:center;margin:.3rem 0 0">Drag the ⭐ to the 🏁 — touching a wall sends you back to the start!</p>';
+  const cv=host.querySelector("#mz-cv"), ctx=cv.getContext("2d"), status=host.querySelector("#mz-status");
+  const W=11, H=8, CW=cv.width/W, CH=cv.height/H;
+  const vW=[], hW=[];
+  for(let y=0;y<H;y++){ vW.push(new Array(W+1).fill(true)); }
+  for(let y=0;y<H+1;y++){ hW.push(new Array(W).fill(true)); }
+  const seen=new Set(["0,0"]); const stack=[[0,0]];
+  while(stack.length){ const cur=stack[stack.length-1]; const cx=cur[0], cy=cur[1];
+    const opts=[];
+    if(cx>0&&!seen.has((cx-1)+","+cy)) opts.push([cx-1,cy,"W"]);
+    if(cx<W-1&&!seen.has((cx+1)+","+cy)) opts.push([cx+1,cy,"E"]);
+    if(cy>0&&!seen.has(cx+","+(cy-1))) opts.push([cx,cy-1,"N"]);
+    if(cy<H-1&&!seen.has(cx+","+(cy+1))) opts.push([cx,cy+1,"S"]);
+    if(!opts.length){ stack.pop(); continue; }
+    const nb=opts[Math.floor(Math.random()*opts.length)];
+    if(nb[2]==="W") vW[cy][cx]=false; else if(nb[2]==="E") vW[cy][cx+1]=false;
+    else if(nb[2]==="N") hW[cy][cx]=false; else hW[cy+1][cx]=false;
+    seen.add(nb[0]+","+nb[1]); stack.push([nb[0],nb[1]]);
+  }
+  const startPt={x:CW/2,y:CH/2}; let star={x:startPt.x,y:startPt.y};
+  let hits=0, secs=60, dead=false, dragging=false;
+  function upd(){ status.textContent="⏱️ "+secs+"s left · 💥 "+hits+" wall hit"+(hits===1?"":"s"); }
+  function draw(){
+    ctx.clearRect(0,0,cv.width,cv.height);
+    ctx.fillStyle="#fdf6e9"; ctx.fillRect(0,0,cv.width,cv.height);
+    ctx.fillStyle="#e3f0e0"; ctx.fillRect((W-1)*CW,(H-1)*CH,CW,CH);
+    ctx.strokeStyle="#503a26"; ctx.lineWidth=3; ctx.lineCap="round"; ctx.beginPath();
+    for(let y=0;y<H;y++) for(let x=0;x<=W;x++) if(vW[y][x]){ ctx.moveTo(x*CW,y*CH); ctx.lineTo(x*CW,(y+1)*CH); }
+    for(let y=0;y<=H;y++) for(let x=0;x<W;x++) if(hW[y][x]){ ctx.moveTo(x*CW,y*CH); ctx.lineTo((x+1)*CW,y*CH); }
+    ctx.stroke();
+    ctx.font=Math.floor(CH*0.62)+"px serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText("🏁",(W-0.5)*CW,(H-0.5)*CH);
+    ctx.fillText("⭐",star.x,star.y);
+  }
+  function cellOf(px,py){ return [Math.max(0,Math.min(W-1,Math.floor(px/CW))), Math.max(0,Math.min(H-1,Math.floor(py/CH)))]; }
+  function blocked(nx,ny){
+    const a=cellOf(star.x,star.y), b=cellOf(nx,ny);
+    if(a[0]===b[0]&&a[1]===b[1]) return false;
+    if(b[0]!==a[0]&&b[1]!==a[1]) return true;
+    if(b[0]>a[0]) return vW[a[1]][a[0]+1];
+    if(b[0]<a[0]) return vW[a[1]][a[0]];
+    if(b[1]>a[1]) return hW[a[1]+1][a[0]];
+    return hW[a[1]][a[0]];
+  }
+  function wallHit(){ hits++; gameTone(233,0.2,"sawtooth"); star={x:startPt.x,y:startPt.y}; dragging=false; upd(); draw(); }
+  function ptrPos(e){ const r=cv.getBoundingClientRect(); return { x:(e.clientX-r.left)*cv.width/r.width, y:(e.clientY-r.top)*cv.height/r.height }; }
+  function onDown(e){ if(dead) return; const p=ptrPos(e); if(Math.hypot(p.x-star.x,p.y-star.y)<CW*0.9){ dragging=true; try{ cv.setPointerCapture(e.pointerId); }catch(err){} } }
+  function onMove(e){
+    if(dead||!dragging) return;
+    const p=ptrPos(e);
+    let guard=0;
+    while(guard++<60){ const dx=p.x-star.x, dy=p.y-star.y; const d=Math.hypot(dx,dy); if(d<3) break;
+      const step=Math.min(3,d); const nx=star.x+dx/d*step, ny=star.y+dy/d*step;
+      if(blocked(nx,ny)){ wallHit(); return; }
+      star={x:nx,y:ny};
+      const c=cellOf(star.x,star.y);
+      if(c[0]===W-1&&c[1]===H-1){ dead=true; clearInterval(iv); draw(); api.finish("You beat the maze with "+secs+" seconds to spare! 🏁"); return; }
+    }
+    draw();
+  }
+  function onUp(){ dragging=false; }
+  cv.addEventListener("pointerdown",onDown); cv.addEventListener("pointermove",onMove);
+  cv.addEventListener("pointerup",onUp); cv.addEventListener("pointercancel",onUp);
+  cv.style.touchAction="none";
+  let secsLeft=60;
+  const iv=setInterval(()=>{ if(dead) return; secsLeft-=0.25; secs=Math.max(0,Math.ceil(secsLeft));
+    if(secsLeft<=0){ secs=0; upd(); dead=true; clearInterval(iv); api.finish("Out of time! The maze wins this round. ⏰"); return; } upd(); },250);
+  upd(); draw();
+  return ()=>{ dead=true; clearInterval(iv); cv.removeEventListener("pointerdown",onDown); cv.removeEventListener("pointermove",onMove); cv.removeEventListener("pointerup",onUp); cv.removeEventListener("pointercancel",onUp); };
+}
+function gameTank(host,api){
+  host.innerHTML='<div class="game-status" id="tk-status"></div><canvas id="tk-cv" width="640" height="420" class="game-canvas"></canvas>'
+    +'<div class="tk-row"><label class="tk-ctl">Angle <input type="range" id="tk-angle" min="10" max="80" value="45"><span id="tk-angle-v">45°</span></label>'
+    +'<label class="tk-ctl">Power <input type="range" id="tk-power" min="10" max="100" value="60"><span id="tk-power-v">60</span></label>'
+    +'<button type="button" class="tk-fire" id="tk-fire">🔥 FIRE</button></div>';
+  const cv=host.querySelector("#tk-cv"), ctx=cv.getContext("2d"), status=host.querySelector("#tk-status");
+  const aEl=host.querySelector("#tk-angle"), pEl=host.querySelector("#tk-power"), aV=host.querySelector("#tk-angle-v"), pV=host.querySelector("#tk-power-v"), fireBtn=host.querySelector("#tk-fire");
+  const GY=384, X0=26, SCALE=(640-40)/650;
+  const tz=200+Math.floor(Math.random()*320), TZW=30;
+  let shots=3, best=null, dead=false, flying=false, shell=null, lastHit=null, raf=0, lastT=0;
+  function X(ft){ return X0+ft*SCALE; }
+  function upd(msg){ status.textContent=(msg?msg+" · ":"")+"🎯 Target "+tz+"–"+(tz+TZW)+" ft · Shots left: "+"●".repeat(shots)+"○".repeat(3-shots); }
+  function draw(){
+    ctx.clearRect(0,0,640,420);
+    ctx.fillStyle="#fdf6e9"; ctx.fillRect(0,0,640,420);
+    ctx.fillStyle="rgba(95,160,80,.28)"; ctx.fillRect(X(tz),GY-46,TZW*SCALE,46);
+    ctx.strokeStyle="#503a26"; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(X(tz+TZW/2),GY); ctx.lineTo(X(tz+TZW/2),GY-46); ctx.stroke();
+    ctx.fillStyle="#d23b2e"; ctx.beginPath(); ctx.moveTo(X(tz+TZW/2),GY-46); ctx.lineTo(X(tz+TZW/2)+15,GY-39); ctx.lineTo(X(tz+TZW/2),GY-32); ctx.fill();
+    ctx.fillStyle="#e2d3ac"; ctx.fillRect(0,GY,640,420-GY);
+    ctx.strokeStyle="rgba(80,58,38,.5)"; ctx.lineWidth=1; ctx.fillStyle="#7a6248"; ctx.font="10px sans-serif"; ctx.textAlign="center";
+    for(let f=0;f<=650;f+=50){ ctx.beginPath(); ctx.moveTo(X(f),GY); ctx.lineTo(X(f),GY+(f%100===0?9:5)); ctx.stroke(); if(f%100===0) ctx.fillText(f+"",X(f),GY+22); }
+    const ang=+aEl.value*Math.PI/180;
+    ctx.strokeStyle="#3d5a3a"; ctx.lineWidth=6; ctx.lineCap="round";
+    ctx.beginPath(); ctx.moveTo(X0+8,GY-14); ctx.lineTo(X0+8+Math.cos(ang)*24,GY-14-Math.sin(ang)*24); ctx.stroke();
+    ctx.fillStyle="#4a6b45"; ctx.fillRect(X0-8,GY-16,36,12);
+    ctx.fillStyle="#33502f"; ctx.beginPath(); ctx.arc(X0+2,GY-3,5,0,7); ctx.arc(X0+16,GY-3,5,0,7); ctx.fill();
+    if(lastHit){ ctx.font="20px serif"; ctx.fillText("💥",X(lastHit),GY-8); }
+    if(shell){ ctx.fillStyle="#2b2b2b"; ctx.beginPath(); ctx.arc(X(shell.x),GY-shell.y*SCALE,3.5,0,7); ctx.fill(); }
+  }
+  function frame(t){
+    if(dead||!flying) return;
+    const dt=Math.min(0.032,(t-lastT)/1000||0.016)*1.5; lastT=t;
+    shell.vy-=110*dt; shell.x+=shell.vx*dt; shell.y+=shell.vy*dt;
+    if(shell.y<=0){ land(); return; }
+    draw(); raf=requestAnimationFrame(frame);
+  }
+  function land(){
+    flying=false; fireBtn.disabled=false;
+    const lx=Math.round(shell.x); lastHit=shell.x; shell=null; shots--;
+    gameTone(160,0.25,"sawtooth");
+    if(lx>=tz&&lx<=tz+TZW){ dead=true; draw(); setTimeout(()=>api.finish("Direct hit! 🎯 You nailed the target at "+tz+"–"+(tz+TZW)+" ft!"),700); return; }
+    const dist= lx<tz? tz-lx : lx-(tz+TZW);
+    if(best===null||dist<best) best=dist;
+    draw();
+    if(shots<=0){ dead=true; setTimeout(()=>api.finish("Out of shots! Your best was just "+best+" ft from the target. 🎯"),700); return; }
+    upd("Landed "+lx+" ft — "+dist+" ft "+(lx<tz?"short":"past the target"));
+  }
+  fireBtn.onclick=()=>{ if(dead||flying) return;
+    const ang=+aEl.value*Math.PI/180, v=+pEl.value*2.6;
+    shell={x:0,y:2,vx:Math.cos(ang)*v,vy:Math.sin(ang)*v}; lastHit=null;
+    flying=true; fireBtn.disabled=true; gameTone(520,0.12);
+    lastT=performance.now(); raf=requestAnimationFrame(frame);
+  };
+  aEl.addEventListener("input",()=>{ aV.textContent=aEl.value+"°"; if(!flying) draw(); });
+  pEl.addEventListener("input",()=>{ pV.textContent=pEl.value; if(!flying) draw(); });
+  upd(""); draw();
+  return ()=>{ dead=true; cancelAnimationFrame(raf); };
+}
+const GAMES=[{id:"breakout",title:"🧱 Breakout",start:gameBreakout},{id:"startap",title:"⭐ Star Tap",start:gameStarTap},{id:"hangman",title:"🔤 Hangman",start:gameHangman},{id:"memory",title:"🧠 Memory Match",start:gameMemory},{id:"shell",title:"👀 Shell Game",start:gameShell},{id:"gifthunt",title:"🎁 Gift Card Hunt",start:gameGiftHunt},{id:"catchstars",title:"⭐ Catch the Stars",start:gameCatchStars},{id:"reaction",title:"🚀 Reaction Rocket",start:gameReaction},{id:"simon",title:"🎵 Simon Echo",start:gameSimon},{id:"quickcount",title:"🔢 Quick Count",start:gameQuickCount},{id:"rps",title:"✊ Rock Paper Scissors",start:gameRPS},{id:"tower",title:"🗼 LED Tower",start:gameTower},{id:"linerider",title:"🛷 Line Rider",start:gameLineRider},{id:"blockstacker",title:"🧱 Block Stacker",start:gameBlockStacker},{id:"critters",title:"🐹 Critter Holes",start:gameCritters},{id:"treasure",title:"🗺️ Treasure Dig",start:gameTreasure},{id:"colortrick",title:"🎨 Color Trick",start:gameColorTrick},{id:"maze",title:"⭐ Star Maze",start:gameMaze},{id:"tank",title:"🎯 Tank Target",start:gameTank}];
 
 /* ---------------- ANYTIME BOX ---------------- */
 function boxCatalog(){ return cards.filter(c=>c.category==="anytime"&&c.active!==false); }
