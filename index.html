@@ -1184,12 +1184,17 @@ function stepChecks(id){ return ((dayDoc&&dayDoc.steps)||{})[id]||[]; }
 function stepsLeft(c){ const ch=stepChecks(c.id); return c.steps.filter((s,i)=>ch.indexOf(i)<0).length; }
 async function toggleCardStep(id, idx){ if(!writeGate()) return;
   const c=cards.find(x=>x.id===id); if(!c||!hasSteps(c)) return;
+  const nowT=Date.now(); window._stepTapAt=window._stepTapAt||{}; window._stepDoneLock=window._stepDoneLock||{};
+  if(window._stepDoneLock[id]&&nowT-window._stepDoneLock[id]<1500) return;
+  const tapKey=id+":"+idx;
+  if(window._stepTapAt[tapKey]&&nowT-window._stepTapAt[tapKey]<900) return;
+  window._stepTapAt[tapKey]=nowT;
   const cur=stepChecks(id).slice();
   const next=cur.indexOf(idx)>=0?cur.filter(i=>i!==idx):cur.concat(idx);
   await dayRef().set({steps:Object.assign({},(dayDoc&&dayDoc.steps)||{},{[id]:next})},{merge:true});
   if(dayDoc) dayDoc.steps=Object.assign({},(dayDoc&&dayDoc.steps)||{},{[id]:next});
   const all=c.steps.every((s,i)=>next.indexOf(i)>=0);
-  if(all&&!isDoneToday(c)){ await markDone(id); }
+  if(all&&!isDoneToday(c)){ window._stepDoneLock[id]=Date.now(); await markDone(id); }
   else if(!all&&isDoneToday(c)){
     await dayRef().set({done:{[id]:firebase.firestore.FieldValue.delete()}},{merge:true});
     if(dayDoc&&dayDoc.done){ const n=Object.assign({},dayDoc.done); delete n[id]; dayDoc.done=n; }
