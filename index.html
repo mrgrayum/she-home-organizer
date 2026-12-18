@@ -151,6 +151,10 @@ body.display-mode .drow .tt{cursor:pointer}
 .peek-arrow{flex:none;align-self:center;color:var(--ink-soft);font-size:1.5rem;line-height:1;padding-left:.15rem}
 body.display-mode .broute-head{font-size:1.12rem;padding:.55rem .3rem}
 .dstars{margin-left:auto;font-weight:700;font-size:1.15rem;white-space:nowrap}
+.dhearts{font-weight:700;font-size:1.15rem;white-space:nowrap;color:#c2432f}
+.hearts-ctl{margin-left:auto;display:inline-flex;align-items:center;gap:.35rem;white-space:nowrap}
+.hbtn{width:30px;height:30px;border-radius:99px;border:1px solid rgba(80,58,38,.3);background:#fdf6e9;font-size:1.05rem;line-height:1;cursor:pointer;color:#5a4326;padding:0}
+.hcount{font-weight:700}
 .dstar-fly{position:fixed;z-index:300;font-size:46px;pointer-events:none;transform:translate(-50%,-50%);filter:drop-shadow(0 3px 6px rgba(0,0,0,.25))}
 .dall-done{position:absolute;left:8px;right:8px;top:46px;z-index:5;background:var(--gold);color:#fff;font-weight:800;text-align:center;padding:.5rem;border-radius:10px;font-size:1.2rem;box-shadow:var(--shadow)}
 .dconfetti-bit{position:absolute;z-index:4;border-radius:2px;pointer-events:none}
@@ -596,10 +600,10 @@ if(!FIREBASE_READY){
       }
     }
 /* ---------------- data layer ---------------- */
-let cards=[], routines={}, dayDoc=null, settingsDoc=null, currentCat="all";
+let cards=[], routines={}, dayDoc=null, settingsDoc=null, heartsDoc=null, currentCat="all";
 function resetLocalState(){
   unsubs.forEach(u=>u()); unsubs=[];
-  cards=[]; routines={}; dayDoc=null; settingsDoc=null;
+  cards=[]; routines={}; dayDoc=null; settingsDoc=null; heartsDoc=null;
   syncReady=false; syncSeen={};
 }
 function noteSync(k){
@@ -621,6 +625,7 @@ function listenAll(){
   unsubs.push(col("routines").onSnapshot(s=>{ routines={}; s.docs.forEach(d=>routines[d.id]=Object.assign({id:d.id},d.data())); noteSync("routines"); render(); }));
   unsubs.push(dayRef().onSnapshot(s=>{ dayDoc=s.exists?Object.assign({id:s.id},s.data()):{id:todayStr(),done:{},refiles:{},routines:{}}; noteSync("day"); render(); }));
   unsubs.push(col("settings").doc("main").onSnapshot(s=>{ settingsDoc=s.exists?s.data():null; noteSync("settings"); render(); }));
+  unsubs.push(col("settings").doc("hearts").onSnapshot(s=>{ heartsDoc=s.exists?s.data():null; render(); }));
 }
 async function saveCard(card){ if(!writeGate()) return;
   const data=Object.assign({},card); delete data.id;
@@ -2641,6 +2646,15 @@ async function renderReview(){
 function routineComplete(rid){ const r=routines[rid]; if(!r||!r.items||!r.items.length) return false; const checks=(((dayDoc&&dayDoc.routines)||{})[rid])||[]; return r.items.every(i=>checks.includes(i.id)); }
 
 /* ---------------- FAMILY DISPLAY MODE ---------------- */
+function heartsOn(){ return !settingsDoc||settingsDoc.heartsOn!==false; }
+function heartsPeriod(){ const p=settingsDoc&&settingsDoc.heartsPeriod; return (p==="week"||p==="month"||p==="all")?p:"day"; }
+function heartsKey(){ const p=heartsPeriod(); if(p==="all") return "all"; const d=new Date();
+  if(p==="month") return "month:"+d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
+  if(p==="week"){ const x=new Date(d.getFullYear(),d.getMonth(),d.getDate()); x.setDate(x.getDate()-((x.getDay()+6)%7)); return "week:"+x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0"); }
+  return "day:"+todayStr(); }
+function heartsCount(mid){ if(!heartsDoc||heartsDoc.key!==heartsKey()) return 0; const c=heartsDoc.counts||{}; return c[mid]||0; }
+window.heartsAdj=async(mid,delta)=>{ if(!writeGate()) return; const key=heartsKey(); const base=(heartsDoc&&heartsDoc.key===key&&heartsDoc.counts)||{}; const counts=Object.assign({},base); counts[mid]=Math.max(0,(counts[mid]||0)+delta); heartsDoc={key:key,counts:counts}; render(); try{ await col("settings").doc("hearts").set({key:key,counts:counts}); }catch(e){ toast("Couldn\'t save \u2014 check connection."); } };
+window.saveHeartsSettings=()=>{ if(!writeGate()) return; const onEl=$("hearts-on"); const pEl=$("hearts-period"); col("settings").doc("main").set({heartsOn:onEl?!!onEl.checked:true, heartsPeriod:pEl?pEl.value:"day"},{merge:true}).then(()=>toast("Hearts settings saved. \u2764\uFE0F")).catch(e=>toast("Couldn\'t save \u2014 check connection.")); };
 function displayCfg(){ return (settingsDoc&&settingsDoc.display)||null; }
 function displayMembers(){
   const list=fam(); const cfg=displayCfg();
@@ -2758,6 +2772,9 @@ function renderDisplayArea(){
     +list.map(m=>'<label class="disp-member"><input type="checkbox" data-disp-member="'+m.id+'"'+(sel.includes(m.id)?" checked":"")+' onchange="saveDisplaySettings()"><span style="width:12px;height:12px;border-radius:99px;background:'+m.color+';display:inline-block;flex:none"></span>'+esc(m.name)+'</label>').join("")
     +'<label>Celebration sound</label><select id="disp-sound" onchange="saveDisplaySettings()"><option value="off"'+(snd==="off"?" selected":"")+'>Off</option><option value="chime"'+(snd==="chime"?" selected":"")+'>Chime</option><option value="coin"'+(snd==="coin"?" selected":"")+'>Coin (cha-ching)</option></select>'
     +'<label class="disp-member"><input type="checkbox" id="disp-games"'+(gamesEnabled()?" checked":"")+' onchange="saveDisplaySettings()"> 🎮 Reward games on the panel</label>'
+    +'<label class="disp-member"><input type="checkbox" id="hearts-on"'+(heartsOn()?" checked":"")+' onchange="saveHeartsSettings()"> \u2764\uFE0F Bonus Hearts \u2014 gift hearts for kindness and good moments</label>'
+    +'<label>Hearts count resets</label><select id="hearts-period" onchange="saveHeartsSettings()"><option value="day"'+(heartsPeriod()==="day"?" selected":"")+'>Every day</option><option value="week"'+(heartsPeriod()==="week"?" selected":"")+'>Every week</option><option value="month"'+(heartsPeriod()==="month"?" selected":"")+'>Every month</option><option value="all"'+(heartsPeriod()==="all"?" selected":"")+'>Never (all time)</option></select>'
+    +'<p class="progress-note">Hearts show next to the \u2B50 on the panel, and in the Board here with + and \u2212 buttons in each person\'s column. They are separate from the chore stars.</p>'
     +'<p class="progress-note">Finishing everything in a column earns a game. You can also hide a surprise game behind any one card — set it in that card\'s edit form; the kids can\'t see which cards have one.</p>'
     +'<div class="btnrow">'
     +(exited?'<button class="btn sage small" onclick="displayBack()">Back to display mode</button>':"")
@@ -2833,7 +2850,7 @@ function renderBoard(){
     const rids=Object.keys(routines).sort((a,b)=>routineOrderPos(a)-routineOrderPos(b)).filter(rid=>mineW(routines[rid].who)&&routineDue(routines[rid])&&(!disp||!routineComplete(rid)));
     const rowsHtml=deck.length?deck.map(c=>hasSteps(c)?steppedCardHtml(c,{disp:disp}):(disp?displayRow(c,m.id):boardRow(c))).join(""):'<div class="progress-note" style="padding:.3rem 0">All clear \uD83C\uDF89</div>';
     const headHtml=disp?'<span class="davatar" style="background:'+m.color+'">'+esc((m.name||"?").trim().charAt(0).toUpperCase())+'</span>':'<span style="width:10px;height:10px;border-radius:99px;background:'+m.color+';display:inline-block;flex:none"></span>';
-    return '<div class="bcol"'+(disp?' data-col-for="'+m.id+'" style="background:'+tintOf(m.color)+'"':"")+'><div class="bcol-head">'+headHtml+'<b>'+esc(m.name)+'</b><span class="progress-note">'+done.length+'/'+all.length+' \u00B7 '+pct+'%</span>'+(disp?'<span class="dstars" data-stars-for="'+m.id+'">\u2B50 '+memberStars(m.id)+'</span>':"")+'</div>'
+    return '<div class="bcol"'+(disp?' data-col-for="'+m.id+'" style="background:'+tintOf(m.color)+'"':"")+'><div class="bcol-head">'+headHtml+'<b>'+esc(m.name)+'</b><span class="progress-note">'+done.length+'/'+all.length+' \u00B7 '+pct+'%</span>'+(disp?'<span class="dstars" data-stars-for="'+m.id+'">\u2B50 '+memberStars(m.id)+'</span>':"")+(heartsOn()?(disp?'<span class="dhearts">\u2764\uFE0F '+heartsCount(m.id)+'</span>':'<span class="hearts-ctl"><button type="button" class="hbtn" data-mid="'+m.id+'" onclick="heartsAdj(this.dataset.mid,-1)">\u2212</button><span class="hcount">\u2764\uFE0F '+heartsCount(m.id)+'</span><button type="button" class="hbtn" data-mid="'+m.id+'" onclick="heartsAdj(this.dataset.mid,1)">+</button></span>'):"")+'</div>'
       +'<div class="bcol-bar"><div style="width:'+pct+'%"></div></div>'
       +(disp?'<div class="bcol-scroll">'+rowsHtml+'</div>':rowsHtml+'<button class="btn sage small" style="margin-top:.55rem;width:100%" onclick="addTodoFor(\''+m.id+'\')">\uFF0B To-do</button>'+'<button class="btn secondary small" style="margin-top:.4rem;width:100%" onclick="openBox(\''+m.id+'\')">⏱ I have a few minutes…</button>')
       +'</div>';
