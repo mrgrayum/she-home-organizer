@@ -243,6 +243,14 @@ body.display-mode .broutine{background:rgba(255,253,247,.75);border:1px solid rg
 .rps-reveal{text-align:center; font-size:1.55rem; font-weight:700; color:#503a26; min-height:2.6em; display:flex; align-items:center; justify-content:center; padding:0 .5rem;}
 .rps-row{display:flex; gap:.8rem; justify-content:center;}
 .rps-btn{font-size:2.9rem; width:6.2rem; height:6.2rem; border-radius:18px; border:1px solid rgba(80,58,38,.3); background:linear-gradient(180deg,#fdf6e9,#f7e8d2); cursor:pointer; line-height:1;}
+.hl-num{font-size:5.2rem; font-weight:800; text-align:center; line-height:1.1; color:#5a4326;}
+.hl-row{display:flex; gap:10px; margin-top:8px;}
+.hl-btn{flex:1; font-size:1.5rem; font-weight:800; padding:16px 0; border-radius:16px; border:1px solid rgba(80,58,38,.3); background:linear-gradient(180deg,#fdf6e9,#f7e8d2); cursor:pointer; color:#5a4326;}
+.pp-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:8px; max-width:340px; margin:6px auto 0;}
+.pp-cell{aspect-ratio:1; border-radius:14px; background:#efe6d4; border:2px solid #d8cbb2; cursor:pointer; padding:0;}
+.pp-cell.lit{background:#ffd94d; border-color:#e0a100;}
+.pp-cell.good{background:#bfe3c8; border-color:#5d8a72;}
+.pp-cell.bad{background:#f6c1c1; border-color:#d23b2e;}
 .cr-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; max-width:520px; margin:0 auto;}
 .cr-hole{height:104px; border-radius:16px; background:linear-gradient(180deg,#f3e7cd,#e2d0a8); border:1px solid rgba(80,58,38,.18); display:flex; align-items:flex-end; justify-content:center; overflow:hidden;}
 .cr-pop{font-size:3rem; background:none; border:none; cursor:pointer; line-height:1; padding:0 0 8px; animation:crUp .15s ease;}
@@ -2294,7 +2302,70 @@ function gameTank(host,api){
   upd(""); draw();
   return ()=>{ dead=true; cancelAnimationFrame(raf); };
 }
-const GAMES=[{id:"breakout",title:"🧱 Breakout",start:gameBreakout},{id:"startap",title:"⭐ Star Tap",start:gameStarTap},{id:"hangman",title:"🔤 Hangman",start:gameHangman},{id:"memory",title:"🧠 Memory Match",start:gameMemory},{id:"shell",title:"👀 Shell Game",start:gameShell},{id:"gifthunt",title:"🎁 Gift Card Hunt",start:gameGiftHunt},{id:"catchstars",title:"⭐ Catch the Stars",start:gameCatchStars},{id:"reaction",title:"🚀 Reaction Rocket",start:gameReaction},{id:"simon",title:"🎵 Simon Echo",start:gameSimon},{id:"quickcount",title:"🔢 Quick Count",start:gameQuickCount},{id:"rps",title:"✊ Rock Paper Scissors",start:gameRPS},{id:"tower",title:"🗼 LED Tower",start:gameTower},{id:"linerider",title:"🛷 Line Rider",start:gameLineRider},{id:"blockstacker",title:"🧱 Block Stacker",start:gameBlockStacker},{id:"critters",title:"🐹 Critter Holes",start:gameCritters},{id:"treasure",title:"🗺️ Treasure Dig",start:gameTreasure},{id:"colortrick",title:"🎨 Color Trick",start:gameColorTrick},{id:"maze",title:"⭐ Star Maze",start:gameMaze},{id:"tank",title:"🎯 Tank Target",start:gameTank}];
+function gameHighLow(host, api){
+  let dead=false; const timers=[];
+  const later=(fn,ms)=>{ const t=setTimeout(()=>{ if(!dead) fn(); },ms); timers.push(t); };
+  const laterF=(fn,ms)=>{ const t=setTimeout(fn,ms); timers.push(t); };
+  let cur=1+Math.floor(Math.random()*100), streak=0, best=0, correct=0, misses=0;
+  host.innerHTML='<div class="game-status" id="hl-status"></div>'
+    +'<div class="hl-num" id="hl-num"></div>'
+    +'<div class="hl-row"><button type="button" class="hl-btn" id="hl-lo">⬇️ LOWER</button><button type="button" class="hl-btn" id="hl-hi">⬆️ HIGHER</button></div>';
+  const status=host.querySelector("#hl-status"), numEl=host.querySelector("#hl-num");
+  const upd=msg=>{ status.textContent=(msg?msg+" · ":"")+"Streak "+streak+" · ⭐ "+correct+" correct · "+"●".repeat(3-misses)+"○".repeat(misses)+" left"; numEl.textContent=cur; };
+  upd("Will the next number be higher or lower?");
+  function guess(hi){
+    if(dead) return;
+    const next=1+Math.floor(Math.random()*100);
+    const tie=next===cur, right=tie||(hi?next>cur:next<cur);
+    if(right){ streak++; correct++; if(streak>best) best=streak; gameTone(tie?760:620,.09,"triangle"); }
+    else { misses++; streak=0; gameTone(170,.18,"sawtooth"); }
+    cur=next;
+    if(misses>=3){ upd("It was "+next+"!"); laterF(()=>api.finish("Best streak "+best+" · "+correct+" correct guesses! 🔢"),800); dead=true; return; }
+    upd("It was "+next+" — "+(tie?"a tie, that counts!":right?"you got it!":"oops!"));
+  }
+  host.querySelector("#hl-hi").onclick=()=>guess(true);
+  host.querySelector("#hl-lo").onclick=()=>guess(false);
+  return ()=>{ dead=true; timers.forEach(clearTimeout); };
+}
+function gamePatternPath(host, api){
+  let dead=false; const timers=[];
+  const later=(fn,ms)=>{ const t=setTimeout(()=>{ if(!dead) fn(); },ms); timers.push(t); };
+  const laterF=(fn,ms)=>{ const t=setTimeout(fn,ms); timers.push(t); };
+  let len=4, path=[], step=0, mistakes=0, doneCount=0, longest=0, accepting=false;
+  host.innerHTML='<div class="game-status" id="pp-status"></div><div class="pp-grid" id="pp-grid"></div>';
+  const status=host.querySelector("#pp-status"), grid=host.querySelector("#pp-grid");
+  const cells=[];
+  for(let i=0;i<16;i++){ const b=document.createElement("button"); b.type="button"; b.className="pp-cell"; b.onclick=()=>tap(i); grid.appendChild(b); cells.push(b); }
+  const upd=msg=>{ status.textContent=(msg?msg+" · ":"")+"Paths ⭐ "+doneCount+" · Mistakes "+"●".repeat(3-mistakes)+"○".repeat(mistakes)+" left"; };
+  function newPath(){
+    const pool=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15];
+    path=[]; for(let i=0;i<len;i++){ path.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]); }
+    step=0; accepting=false; showPath();
+  }
+  function showPath(){
+    cells.forEach(c=>{ c.classList.remove("lit","good","bad"); });
+    upd("Watch the path… ("+len+" squares)");
+    path.forEach((cell,i)=>{ later(()=>{ cells[cell].classList.add("lit"); gameTone(500+i*40,.07,"triangle"); later(()=>cells[cell].classList.remove("lit"),380); },500+i*560); });
+    later(()=>{ accepting=true; upd("Your turn! Retrace the path."); },500+path.length*560);
+  }
+  function tap(i){
+    if(dead||!accepting) return;
+    if(i===path[step]){ cells[i].classList.add("good"); gameTone(600+step*50,.07,"triangle"); step++;
+      if(step>=path.length){ accepting=false; doneCount++; if(len>longest) longest=len;
+        upd("You traced the whole path! 🎉");
+        later(()=>{ len++; newPath(); },1100); }
+    } else {
+      mistakes++; cells[i].classList.add("bad"); gameTone(160,.18,"sawtooth"); accepting=false;
+      if(mistakes>=3){ upd("Three mistakes!"); laterF(()=>api.finish("You completed "+doneCount+" path"+(doneCount===1?"":"s")+"! Longest path: "+longest+" squares 🧩"),900); dead=true; return; }
+      upd("Wrong square — watch it again…");
+      later(showPath,900);
+    }
+  }
+  upd("Watch the path…");
+  newPath();
+  return ()=>{ dead=true; timers.forEach(clearTimeout); };
+}
+const GAMES=[{id:"breakout",title:"🧱 Breakout",start:gameBreakout},{id:"startap",title:"⭐ Star Tap",start:gameStarTap},{id:"hangman",title:"🔤 Hangman",start:gameHangman},{id:"memory",title:"🧠 Memory Match",start:gameMemory},{id:"shell",title:"👀 Shell Game",start:gameShell},{id:"gifthunt",title:"🎁 Gift Card Hunt",start:gameGiftHunt},{id:"catchstars",title:"⭐ Catch the Stars",start:gameCatchStars},{id:"reaction",title:"🚀 Reaction Rocket",start:gameReaction},{id:"simon",title:"🎵 Simon Echo",start:gameSimon},{id:"quickcount",title:"🔢 Quick Count",start:gameQuickCount},{id:"rps",title:"✊ Rock Paper Scissors",start:gameRPS},{id:"tower",title:"🗼 LED Tower",start:gameTower},{id:"linerider",title:"🛷 Line Rider",start:gameLineRider},{id:"blockstacker",title:"🧱 Block Stacker",start:gameBlockStacker},{id:"critters",title:"🐹 Critter Holes",start:gameCritters},{id:"treasure",title:"🗺️ Treasure Dig",start:gameTreasure},{id:"colortrick",title:"🎨 Color Trick",start:gameColorTrick},{id:"maze",title:"⭐ Star Maze",start:gameMaze},{id:"tank",title:"🎯 Tank Target",start:gameTank},{id:"highlow",title:"🔢 Higher or Lower",start:gameHighLow},{id:"patternpath",title:"🧩 Pattern Path",start:gamePatternPath}];
 
 /* ---------------- ANYTIME BOX ---------------- */
 function boxCatalog(){ return cards.filter(c=>c.category==="anytime"&&c.active!==false); }
